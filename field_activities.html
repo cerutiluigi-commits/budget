@@ -431,6 +431,14 @@ main.wide{max-width:1560px}
 .fhint.full{grid-column:1/-1;margin:-4px 0 8px}
 .field{margin-bottom:9px;position:relative}
 .field.full{grid-column:1/-1}
+.fvdays{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.fvdays button{border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);border-radius:9px;padding:6px 10px;font-size:12.5px;font-weight:600;cursor:pointer}
+.fvdays button.on{background:var(--accent-soft);color:var(--accent-ink);border-color:var(--accent)}
+.fvdays button small{font-weight:400;color:var(--ink-mute);margin-left:4px}
+.fv-all{display:flex!important;align-items:center;gap:6px;margin:6px 0 0!important;text-transform:none!important;letter-spacing:0!important;font-family:'Inter',sans-serif!important;font-size:13px!important;color:var(--ink)!important}
+.fv-all input{width:auto;margin:0;accent-color:var(--accent)}
+.pchip .spr{border:0;background:none;color:var(--accent-ink);font-size:11px;font-weight:600;cursor:pointer;padding:0 0 0 6px;text-decoration:underline}
+.pchip .alld{font-size:10.5px;color:var(--ink-mute);margin-left:5px}
 .chk-grp{display:flex;flex-wrap:wrap;gap:6px;min-height:38px;align-items:center}
 .chk-grp .chk{display:inline-flex;align-items:center;gap:6px;margin:0;padding:6px 10px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);font-family:'Inter',sans-serif;font-size:13.5px;letter-spacing:0;text-transform:none;color:var(--ink);cursor:pointer}
 .chk-grp .chk input{width:auto;margin:0;accent-color:var(--accent)}
@@ -1191,6 +1199,7 @@ main.wide{max-width:1560px}
     <div class="mbody"><div id="fvBody"></div>
       <div id="fvStaffBox" style="display:none">
         <div class="sect-h" id="fvStaffH">Chi ha coperto</div>
+        <div id="fvDays" class="fvdays" role="group" aria-label="Giorno della fiera" style="display:none"></div>
         <div id="fvStaffMsg" class="note-box err" role="alert" tabindex="-1" style="display:none"></div>
         <div id="fvStaffList"></div>
         <div id="fvStaffAdd" style="display:none">
@@ -1199,6 +1208,7 @@ main.wide{max-width:1560px}
               <div class="pp-in"><input id="fvP" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fvPAc" aria-describedby="fvPInfo" autocomplete="off" placeholder="Cerca per nome e cognome"><div class="ac-list" id="fvPAc" role="listbox" aria-label="Persone trovate"></div></div></div>
             <div class="pp-new" id="fvPNew" style="display:none"><div class="field"><label for="fvPNome">Nome <span class="req">*</span></label><input id="fvPNome" autocomplete="off"></div><div class="field"><label for="fvPCognome">Cognome <span class="req">*</span></label><input id="fvPCognome" autocomplete="off"></div><button type="button" class="btn ghost small" id="fvPNewX">Annulla nuova persona</button></div>
             <div class="fhint" id="fvPInfo" aria-live="polite"></div>
+            <label class="fv-all" id="fvAllBox" for="fvAllDays" style="display:none"><input type="checkbox" id="fvAllDays"> <span>Tutti i giorni della fiera (partecipa sempre)</span></label>
             <button type="button" class="btn small" id="fvPAddBtn" style="margin-top:6px">Aggiungi alla fiera</button></div>
         </div>
       </div></div>
@@ -1912,7 +1922,7 @@ async function fetchV4(acts){
   const V=STATE.v4=STATE.v4||{};
   const defs=[["people","bdg_field_people","id","people",normalizePerson],
     ["cities","bdg_field_area_cities","provincia","areaCities",x=>({provincia:String(x.provincia||"").toUpperCase(),citta_norm:x.citta_norm,area_id:x.area_id,citta:x.citta||null,regione:x.regione||null})],
-    ["staff","bdg_field_fair_staff","id","fairStaff",x=>({id:x.id,fair_id:x.fair_id,person_id:x.person_id,ruolo_fiera:x.ruolo_fiera,note:x.note||null})]];
+    ["staff","bdg_field_fair_staff","id","fairStaff",x=>({id:x.id,fair_id:x.fair_id,person_id:x.person_id,ruolo_fiera:x.ruolo_fiera,note:x.note||null,giorno:x.giorno?String(x.giorno).slice(0,10):null})]];
   for(const [key,table,ord,store,fn] of defs){
     try{ STATE[store]=(await fetchAll(table,ord)).map(fn); V[key]="ok"; }
     catch(e){
@@ -3282,7 +3292,7 @@ function fairChip(f,iso){
   const where=[f.citta,f.provincia?("("+String(f.provincia).toUpperCase()+")"):""].filter(Boolean).join(" ")||f.regione||"";
   // in basso: icona e nome dello stato; a destra un puntino per area (max 3) col colore stabile dell'area (decorativo: le aree sono nel titolo e nel dettaglio)
   const dots=arIds.length?`<span class="adots" aria-hidden="true">${arIds.slice(0,3).map(id=>`<i class="ar${areaTone(id)}"></i>`).join("")}</span>`:"";
-  return `<button type="button" class="fchip ${esc(f.stato)}${iso!==f.start_date?' cont':''}" style="--fh:${fairHue(f)}" data-fair="${esc(f.id)}" title="${esc(lbl)}" aria-label="${esc(lbl)}"><span class="fn">${esc(f.nome)}</span>${where?`<span class="fw">${esc(where)}</span>`:""}<span class="fb"><span class="fs">${statoIcon(f.stato,"s")}${esc(fairStatoLabel(f.stato))}</span>${dots}</span></button>`;
+  return `<button type="button" class="fchip ${esc(f.stato)}${iso!==f.start_date?' cont':''}" style="--fh:${fairHue(f)}" data-fair="${esc(f.id)}" data-day="${esc(iso||"")}" title="${esc(lbl)}" aria-label="${esc(lbl)}"><span class="fn">${esc(f.nome)}</span>${where?`<span class="fw">${esc(where)}</span>`:""}<span class="fb"><span class="fs">${statoIcon(f.stato,"s")}${esc(fairStatoLabel(f.stato))}</span>${dots}</span></button>`;
 }
 function renderCalendar(){
   const box=document.getElementById("calBox"), sum=document.getElementById("calSummary"), nav=document.getElementById("calNav");
@@ -3658,12 +3668,27 @@ async function deleteCityRule(prov,cn){
 /* ---- chi ha coperto una fiera (bdg_field_fair_staff): chip per ruolo; admin e responsabile aggiungono e tolgono ---- */
 function fairStaffOf(fairId){ return (STATE.fairStaff||[]).filter(s=>String(s.fair_id)===String(fairId)); }
 function staffName(s){ const p=personById(s.person_id); return p?personFull(p):"Persona non disponibile"; }
-function staffHtml(fairId,manage){
-  const rows=fairStaffOf(fairId);
-  if(!rows.length) return `<p class="hint" style="margin:0 0 6px">Nessuna persona indicata.</p>`;
+/* chi c'era GIORNO PER GIORNO: ogni riga ha il suo giorno (giorno = data); una riga senza giorno (inserita prima) vale per tutta la fiera.
+   Orientatori diversi in giorni diversi: si sceglie il giorno nella finestra della fiera e si indicano le persone di quel giorno;
+   «Tutti i giorni» (o la casella nel modulo) estende una persona a ogni giorno della fiera. */
+let FDAY=null;       // giorno della fiera aperto (AAAA-MM-GG); null = fiera senza date
+function fairDays(f){ if(!f||!f.start_date) return []; const end=(f.end_date&&f.end_date>=f.start_date)?f.end_date:f.start_date, out=[]; for(let d=f.start_date,n=0;d<=end&&n<62;d=addDaysISO(d,1),n++) out.push(d); return out; }
+function dayShort(iso){ const d=new Date(+iso.slice(0,4),+iso.slice(5,7)-1,+iso.slice(8,10)); return d.toLocaleDateString('it-IT',{weekday:'short'}).replace('.','')+" "+fmtD(iso).slice(0,5); }
+// la riga vale per il giorno? (senza giorno = tutta la fiera)
+function staffOnDay(s,day){ return !s.giorno||!day||s.giorno===day; }
+// la persona (con quel ruolo) e' gia' indicata in quel giorno?
+function staffHas(fairId,personId,ruolo,day){ return fairStaffOf(fairId).some(s=>String(s.person_id)===String(personId)&&s.ruolo_fiera===ruolo&&(!s.giorno||!day||s.giorno===day)); }
+function staffHtml(fairId,manage,day){
+  const f=(STATE.fairs||[]).find(x=>String(x.id)===String(fairId)), days=fairDays(f), multi=days.length>1;
+  const rows=fairStaffOf(fairId).filter(s=>staffOnDay(s,day));
+  if(!rows.length) return `<p class="hint" style="margin:0 0 6px">${day&&multi?"Nessuna persona indicata per questo giorno.":"Nessuna persona indicata."}</p>`;
   return FAIR_RUOLI.map(([r,l])=>{
     const g=rows.filter(s=>s.ruolo_fiera===r).sort((a,b)=>staffName(a).localeCompare(staffName(b),'it')); if(!g.length) return "";
-    return `<div class="stf-h">${esc(l)}</div><div class="stf-chips">`+g.map(s=>`<span class="pchip${manage?" rm":""}">${esc(staffName(s))}${manage?`<button type="button" class="px" data-rm="${esc(s.id)}" aria-label="${esc("Togli "+staffName(s)+" dal ruolo "+l)}">&times;</button>`:""}</span>`).join("")+`</div>`;
+    return `<div class="stf-h">${esc(l)}</div><div class="stf-chips">`+g.map(s=>{
+      const all=multi&&(!s.giorno||days.every(d=>staffHas(fairId,s.person_id,r,d)));   // presente in ogni giorno
+      const spr=manage&&multi&&!all?`<button type="button" class="spr" data-spread="${esc(s.id)}" title="Indica ${esc(staffName(s))} in tutti i giorni della fiera">tutti i giorni</button>`:"";
+      return `<span class="pchip${manage?" rm":""}">${esc(staffName(s))}${all?`<span class="alld">tutti i giorni</span>`:""}${spr}${manage?`<button type="button" class="px" data-rm="${esc(s.id)}" aria-label="${esc("Togli "+staffName(s)+" dal ruolo "+l+(s.giorno&&multi?" ("+dayShort(s.giorno)+")":""))}">&times;</button>`:""}</span>`;
+    }).join("")+`</div>`;
   }).join("");
 }
 function fsMsg(msg){ const m=document.getElementById("fvStaffMsg"); m.style.display=msg?"block":"none"; m.textContent=msg||""; if(msg){ sfx('err'); if(m.focus) m.focus(); } }
@@ -3671,25 +3696,47 @@ function renderFairStaff(){
   const box=document.getElementById("fvStaffBox"), list=document.getElementById("fvStaffList"), add=document.getElementById("fvStaffAdd");
   fsMsg("");
   if(!(v4("staff")&&v4("people"))){
-    box.style.display=isAdminRole()?"":"none"; list.innerHTML=`<p class="hint" style="margin:0 0 6px">${esc(V4_MSG)}</p>`; add.style.display="none"; return;
+    box.style.display=isAdminRole()?"":"none"; list.innerHTML=`<p class="hint" style="margin:0 0 6px">${esc(V4_MSG)}</p>`; add.style.display="none"; document.getElementById("fvDays").style.display="none"; return;
   }
-  const manage=isManager()&&!CURRENT.unverified;
-  box.style.display=""; list.innerHTML=staffHtml(FVIEW,manage); add.style.display=manage?"":"none";
+  const manage=isManager()&&!CURRENT.unverified, f=(STATE.fairs||[]).find(x=>String(x.id)===String(FVIEW)), days=fairDays(f), multi=days.length>1;
+  if(multi&&!days.includes(FDAY)) FDAY=days[0]; else if(!multi) FDAY=days[0]||null;
+  const dv=document.getElementById("fvDays");
+  dv.style.display=multi?"":"none";
+  dv.innerHTML=multi?days.map(d=>{ const n=new Set(fairStaffOf(FVIEW).filter(s=>staffOnDay(s,d)).map(s=>s.person_id+"|"+s.ruolo_fiera)).size; return `<button type="button" class="${d===FDAY?"on":""}" data-fday="${d}" aria-pressed="${d===FDAY}" title="${esc(fmtD(d))}">${esc(dayShort(d))}<small>${n}</small></button>`; }).join(""):"";
+  document.getElementById("fvStaffH").textContent="Chi ha coperto"+(multi?" · "+dayShort(FDAY):"");
+  document.getElementById("fvAllBox").style.display=multi?"":"none";
+  box.style.display=""; list.innerHTML=staffHtml(FVIEW,manage,multi?FDAY:null); add.style.display=manage?"":"none";
 }
+function fsDayErr(e){ return /giorno/i.test(String(e&&(e.message||e.details||e.hint)||""))&&(isMissingErr(e)||/column|colonna/i.test(String(e&&e.message||""))); }
+const FS_COLS='id,fair_id,person_id,ruolo_fiera,note,giorno';
+function fsRow(x){ return {id:x.id,fair_id:x.fair_id,person_id:x.person_id,ruolo_fiera:x.ruolo_fiera,note:x.note||null,giorno:x.giorno?String(x.giorno).slice(0,10):null}; }
 ppDef("fv",{p:"fvP",tipoSel:true,tipos:FAIR_RUOLI,none:null,allow:()=>""});
+// scrive le righe (una per giorno) e le aggiunge allo stato; ritorna true se ha scritto
+async function fsInsert(person,ruolo,days){
+  const r=await sb.from('bdg_field_fair_staff').insert(days.map(d=>({fair_id:FVIEW,person_id:person.id,ruolo_fiera:ruolo,giorno:d}))).select(FS_COLS);
+  if(r.error){
+    cloudSetDot('err');
+    fsMsg(fsDayErr(r.error)?"Per indicare le persone giorno per giorno serve aggiornare il database (supabase_migration_field_fair_staff_giorno.sql).":(isDenied(r.error)?DENY_MSG:(r.error.code==='23505'?"«"+personFull(person)+"» è già indicata con questo ruolo in quel giorno.":(r.error.code==='23503'?"La fiera o la persona non esistono più: aggiorna i dati.":(isMissingErr(r.error)?V4_MSG:"Non è stato possibile salvare: "+errText(r.error)+".")))));
+    if(isDenied(r.error)) pullSoon(); return false;
+  }
+  if(!(r.data&&r.data.length===days.length)){ cloudSetDot('err'); fsMsg(DENY_MSG+". La persona NON è stata aggiunta."); pullSoon(); return false; }
+  STATE.fairStaff=(STATE.fairStaff||[]).concat(r.data.map(fsRow)); save(); flashSynced(); return true;
+}
 async function addFairStaff(){
   const S=PP.fv; if(FVIEW==null) return;
   if(!(isManager()&&!CURRENT.unverified&&v4("staff"))){ fsMsg(DENY_MSG); return; }
   fsMsg("");
   if(offlineNow()){ fsMsg("Serve la connessione per modificare chi ha coperto la fiera: non è stato salvato. Riprova quando sei online."); return; }
-  const ruolo=S.tipo; let person=S.person, created=null;
+  const f=(STATE.fairs||[]).find(x=>String(x.id)===String(FVIEW)), fd=fairDays(f), multi=fd.length>1, ruolo=S.tipo; let person=S.person, created=null;
+  const wanted=(multi&&document.getElementById("fvAllDays").checked)?fd:[FDAY||fd[0]||null];   // un solo giorno, o tutti
   if(S.isNew){
     const n=ppNameVals(S);
     if(!n.nome||!n.cognome){ fsMsg("Per una persona nuova nome e cognome sono obbligatori."); const f=ppEl(S,n.nome?"Cognome":"Nome"); if(f&&f.focus) f.focus(); return; }
     const c=await confirmNewPerson(S); if(c==='abort') return;
     if(c==='used') person=S.person; else created={id:S.newId,tipo:S.tipo,nome:n.nome,cognome:n.cognome,email:null,attivo:true};
   } else if(!person){ fsMsg("Scegli una persona dall'elenco, oppure «+ Nuova persona» con nome e cognome."); const f=ppEl(S); if(f&&f.focus) f.focus(); return; }
-  if(person&&fairStaffOf(FVIEW).some(s=>String(s.person_id)===String(person.id)&&s.ruolo_fiera===ruolo)){ fsMsg("«"+personFull(person)+"» è già indicata con il ruolo «"+ruoloLabel(ruolo)+"» in questa fiera."); return; }
+  let days=wanted;
+  if(person){ days=wanted.filter(d=>!staffHas(FVIEW,person.id,ruolo,d)); if(!days.length){ fsMsg("«"+personFull(person)+"» è già indicata con il ruolo «"+ruoloLabel(ruolo)+"» "+(wanted.length>1?"in tutti i giorni":"in quel giorno")+" di questa fiera."); return; } }
   const btn=document.getElementById("fvPAddBtn"); btn.disabled=true;
   try{
     if(created){
@@ -3697,23 +3744,28 @@ async function addFairStaff(){
       if(!pr.ok){ cloudSetDot('err'); fsMsg("La persona «"+personFull(created)+"» non è stata salvata ("+pr.msg+"): nessuna persona aggiunta alla fiera."); if(pr.kind==='denied') pullSoon(); return; }
       personSaved({S,row:created}); person=S.person;
     }
-    const r=await sb.from('bdg_field_fair_staff').insert({fair_id:FVIEW,person_id:person.id,ruolo_fiera:ruolo}).select('id,fair_id,person_id,ruolo_fiera,note');
-    if(r.error){
-      cloudSetDot('err');
-      fsMsg(isDenied(r.error)?DENY_MSG:(r.error.code==='23505'?"«"+personFull(person)+"» è già indicata con questo ruolo in questa fiera.":(r.error.code==='23503'?"La fiera o la persona non esistono più: aggiorna i dati.":(isMissingErr(r.error)?V4_MSG:"Non è stato possibile salvare: "+errText(r.error)+"."))));
-      if(isDenied(r.error)) pullSoon(); return;
-    }
-    if(!(r.data&&r.data.length)){ cloudSetDot('err'); fsMsg(DENY_MSG+". La persona NON è stata aggiunta."); pullSoon(); return; }
-    const x=r.data[0]; STATE.fairStaff=(STATE.fairStaff||[]).concat([{id:x.id,fair_id:x.fair_id,person_id:x.person_id,ruolo_fiera:x.ruolo_fiera,note:x.note||null}]); save();
-    flashSynced(); ppSet(S,{}); renderFairStaff(); renderFairs(); toast("«"+personFull(person)+"» aggiunta alla fiera come "+ruoloLabel(ruolo).toLowerCase()); sfx('ok');
+    if(!await fsInsert(person,ruolo,days)) return;
+    ppSet(S,{}); document.getElementById("fvAllDays").checked=false; renderFairStaff(); renderFairs(); toast("«"+personFull(person)+"» aggiunta alla fiera come "+ruoloLabel(ruolo).toLowerCase()+(days.length>1?" (tutti i "+days.length+" giorni)":"")); sfx('ok');
   }catch(e){ console.error(e); cloudSetDot('err'); fsMsg("Non è stato possibile salvare: "+errText(e)+"."); }
   finally{ btn.disabled=false; }
+}
+// «tutti i giorni»: la stessa persona (stesso ruolo) negli altri giorni della fiera in cui non c'e' ancora
+async function spreadFairStaff(id){
+  const s=(STATE.fairStaff||[]).find(x=>String(x.id)===String(id)); if(!s) return;
+  if(!(isManager()&&!CURRENT.unverified&&v4("staff"))){ fsMsg(DENY_MSG); return; }
+  if(offlineNow()){ fsMsg("Serve la connessione per modificare chi ha coperto la fiera: non è stato salvato."); return; }
+  const f=(STATE.fairs||[]).find(x=>String(x.id)===String(s.fair_id)), person=personById(s.person_id); if(!f||!person) return;
+  const days=fairDays(f).filter(d=>!staffHas(s.fair_id,s.person_id,s.ruolo_fiera,d)); if(!days.length) return;
+  fsMsg("");
+  try{ if(await fsInsert(person,s.ruolo_fiera,days)){ renderFairStaff(); renderFairs(); toast("«"+personFull(person)+"» indicata in tutti i giorni della fiera"); sfx('ok'); } }
+  catch(e){ console.error(e); cloudSetDot('err'); fsMsg("Non è stato possibile salvare: "+errText(e)+"."); }
 }
 async function removeFairStaff(id){
   const s=(STATE.fairStaff||[]).find(x=>String(x.id)===String(id)); if(!s) return;
   if(!(isManager()&&!CURRENT.unverified&&v4("staff"))){ fsMsg(DENY_MSG); return; }
   if(offlineNow()){ fsMsg("Serve la connessione per modificare chi ha coperto la fiera: non è stato salvato."); return; }
-  if(!await showConfirm("Togliere la persona?","«"+staffName(s)+"» non risulterà più tra chi ha coperto la fiera come "+ruoloLabel(s.ruolo_fiera).toLowerCase()+".","Togli","Indietro")) return;
+  const quando=s.giorno?"il "+fmtD(s.giorno):"tutta la fiera";
+  if(!await showConfirm("Togliere la persona?","«"+staffName(s)+"» non risulterà più tra chi ha coperto la fiera come "+ruoloLabel(s.ruolo_fiera).toLowerCase()+" ("+quando+").","Togli","Indietro")) return;
   try{
     const r=await sb.from('bdg_field_fair_staff').delete().eq('id',id).select('id');
     if(r.error){ cloudSetDot('err'); fsMsg(isDenied(r.error)?DENY_MSG:"Non è stato possibile togliere la persona: "+errText(r.error)+"."); if(isDenied(r.error)) pullSoon(); return; }
@@ -3721,10 +3773,17 @@ async function removeFairStaff(id){
     STATE.fairStaff=(STATE.fairStaff||[]).filter(x=>String(x.id)!==String(id)); save(); flashSynced(); renderFairStaff(); renderFairs(); toast("Persona tolta dalla fiera"); sfx('ok');
   }catch(e){ console.error(e); cloudSetDot('err'); fsMsg("Non è stato possibile togliere la persona: "+errText(e)+"."); }
 }
+// nome per il riepilogo: se la persona non c'era in tutti i giorni della fiera si scrivono i giorni («Anna (27/10, 29/10)»)
+function staffCoverName(f,rows){
+  const days=fairDays(f), s0=rows[0], nm=staffName(s0);
+  if(days.length<2||rows.some(r=>!r.giorno)) return nm;
+  const got=[...new Set(rows.map(r=>r.giorno))].sort(); if(days.every(d=>got.includes(d))) return nm;
+  return nm+" ("+got.map(d=>fmtD(d).slice(0,5)).join(", ")+")";
+}
 /* ---- Recap fiere (scheda Report): per ogni fiera della campagna chi l'ha coperta; «svolta senza copertura» e' scritto a parole ---- */
 function recapFiereRows(fy){
   return campaignFairs(fy).slice().sort((a,b)=>String(a.start_date||"").localeCompare(String(b.start_date||""))||String(a.nome).localeCompare(String(b.nome),'it')).map(f=>{
-    const st=fairStaffOf(f.id), cover=FAIR_RUOLI.map(([r,l])=>{ const n=st.filter(s=>s.ruolo_fiera===r).map(staffName).sort((x,y)=>x.localeCompare(y,'it')); return n.length?{ruolo:l,names:n}:null; }).filter(Boolean);
+    const st=fairStaffOf(f.id), cover=FAIR_RUOLI.map(([r,l])=>{ const byP=new Map(); st.filter(s=>s.ruolo_fiera===r).forEach(s=>{ const k=String(s.person_id); if(!byP.has(k)) byP.set(k,[]); byP.get(k).push(s); }); const n=[...byP.values()].map(rows=>staffCoverName(f,rows)).sort((x,y)=>x.localeCompare(y,'it')); return n.length?{ruolo:l,names:n}:null; }).filter(Boolean);
     return {f,cover,sv:f.stato==='svolta',nocov:f.stato==='svolta'&&!st.length};
   });
 }
@@ -3748,9 +3807,9 @@ function recapCsvRows(){
 }
 
 /* ---- dettaglio in sola lettura ---- */
-function openFairView(id){
+function openFairView(id,day){
   const f=(STATE.fairs||[]).find(x=>String(x.id)===String(id)); if(!f) return;
-  FVIEW=f.id;
+  FVIEW=f.id; FDAY=day&&fairDays(f).includes(day)?day:null;   // il giorno del riquadro cliccato nel calendario (se c'e')
   document.getElementById("fvTitle").textContent=f.nome;
   const rows=[["Periodo",fairRange(f)+(f.start_date&&f.end_date&&f.end_date>f.start_date?` (${daysInclusive(f.start_date,f.end_date)} giorni)`:"")],["Stato",fairStatoLabel(f.stato)],["Dove",[f.luogo,f.indirizzo,f.citta,f.provincia?("("+String(f.provincia).toUpperCase()+")"):"",f.regione].filter(Boolean).join(", ")],["Campagna regionale",f.region_group],["Aree",fairAreaNames(f.id).join(", ")],["Online",f.online_from||f.online_to?[f.online_from?"dal "+fmtD(f.online_from):"",f.online_to?"fino al "+fmtD(f.online_to):""].filter(Boolean).join(" "):""],["Testo pubblico",f.public_copy],["Note",f.note],["Campaign ID (Salesforce)",f.external_id]];
   const link=f.external_url&&/^https?:\/\//i.test(f.external_url)?`<dt>Link</dt><dd><a href="${esc(f.external_url)}" target="_blank" rel="noopener noreferrer">${esc(f.external_url)}</a></dd>`:"";
@@ -3761,7 +3820,7 @@ function openFairView(id){
   renderFairStaff(); if(v4("staff")&&v4("people")&&isManager()) ppSet(PP.fv,{});   // «Chi ha coperto»: chip per ruolo; admin e responsabile aggiungono e tolgono
   openOverlay("fairViewOverlay","fvClose");
 }
-function closeFairView(){ FVIEW=null; ppClose(PP.fv); closeOverlay("fairViewOverlay"); }
+function closeFairView(){ FVIEW=null; FDAY=null; ppClose(PP.fv); closeOverlay("fairViewOverlay"); }
 /* ---- dettaglio di un workshop in sola lettura (chip «Workshop · corso» dell'elenco): stessa finestra di openFairView ---- */
 let WVIEW=null;      // id dell'attivita' (workshop) aperta in sola lettura
 function openWorkshopView(id){
@@ -5459,7 +5518,7 @@ function wire(){
   document.getElementById("cQ").addEventListener("input",()=>{ readCalFilters(); renderCalendar(); });
   ["cRegione","cArea","cStato","cPeriodo"].forEach(id=>document.getElementById(id).addEventListener("change",()=>{ readCalFilters(); renderCalendar(); }));
   document.getElementById("cReset").onclick=()=>{ CAL.f=calDefaults(); calMineSave(); renderCalendar(); };   // azzera anche «Solo la mia area»
-  document.getElementById("calBox").addEventListener("click",e=>{ const t=e.target.closest&&e.target.closest("[data-fair]"); if(t) openFairView(t.dataset.fair); });
+  document.getElementById("calBox").addEventListener("click",e=>{ const t=e.target.closest&&e.target.closest("[data-fair]"); if(t) openFairView(t.dataset.fair,t.dataset.day||null); });
   document.getElementById("fvClose").onclick=closeFairView; document.getElementById("fvClose2").onclick=closeFairView;
   document.getElementById("fairViewOverlay").addEventListener("mousedown",e=>{ if(e.target.id==="fairViewOverlay") closeFairView(); });
   document.getElementById("fvEdit").onclick=()=>{ const id=FVIEW; closeFairView(); openFairModal(id); };
@@ -5496,7 +5555,8 @@ function wire(){
   document.getElementById("citForm").addEventListener("submit",addCityRule);
   document.getElementById("citList").addEventListener("click",e=>{ const t=e.target, btn=t.closest&&t.closest("[data-act]"), row=t.closest&&t.closest("[data-prov]"); if(btn&&row&&btn.dataset.act==="del") deleteCityRule(row.dataset.prov,row.dataset.cn); });
   // chi ha coperto la fiera
-  document.getElementById("fvStaffList").addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-rm]"); if(b) removeFairStaff(b.dataset.rm); });
+  document.getElementById("fvStaffList").addEventListener("click",e=>{ const sp=e.target.closest&&e.target.closest("[data-spread]"); if(sp){ spreadFairStaff(sp.dataset.spread); return; } const b=e.target.closest&&e.target.closest("[data-rm]"); if(b) removeFairStaff(b.dataset.rm); });
+  document.getElementById("fvDays").addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-fday]"); if(b){ FDAY=b.dataset.fday; renderFairStaff(); } });
   document.getElementById("fvPAddBtn").onclick=addFairStaff;
   // fuori area
   document.getElementById("outFy").addEventListener("change",()=>{ OUT.fy=document.getElementById("outFy").value; renderFuori(); });
