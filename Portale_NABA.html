@@ -238,6 +238,10 @@ input:disabled,select:disabled{background:var(--surface-mute);color:var(--ink-mu
 .topbar .brand .sec::before{content:"/";margin-right:9px;opacity:.5}
 .topbar-right{margin-left:auto;display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;justify-content:flex-end}
 #whoami{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--topbar-soft);overflow-wrap:anywhere}
+.simbar{flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:8px 16px;background:#b45309;color:#fff;font-size:13px;line-height:1.35;text-align:center}
+.simbar[hidden]{display:none}
+.simbar b{font-weight:700}
+.simbar button{background:#fff;color:#7c2d12;border:0;border-radius:var(--r-btn);padding:5px 12px;font-size:12.5px;font-weight:700;cursor:pointer}
 .hbtn{background:var(--hbtn-bg);border:1px solid var(--hbtn-line);color:var(--topbar-ink);border-radius:var(--r-btn);padding:8px 13px;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:7px;transition:.15s}
 .hbtn:hover{background:var(--hbtn-hover)}
 .hbtn svg{width:15px;height:15px;flex:0 0 auto}
@@ -517,6 +521,7 @@ a.app-card{text-decoration:none;color:inherit}
     <button class="hbtn" id="btnLogout" style="display:none">Esci</button>
   </div>
 </div>
+<div class="simbar" id="simBar" role="status" hidden></div>
 
 <!-- LOGIN -->
 <div class="screen" id="screenLogin" style="display:flex">
@@ -857,7 +862,7 @@ async function cloudLogin(email,pw){
 async function cloudLogout(){
   if(sb) await sb.auth.signOut();
   cloudSession=null; toast("Disconnesso");
-  currentApp=null; VIEW_clear(); _viewRestored=false;   // dopo «Esci» non si riporta in nessuna app
+  currentApp=null; VIEW_clear(); SIM_clear(); _viewRestored=false;   // dopo «Esci» non si riporta in nessuna app
   pmReset(); // niente bozza dei permessi che sopravvive al logout
   meReset(); pfReset(); // né la riga dell'utente, né password digitate nel Profilo
   renderLoginState(); reloadFrames(); routeAfterAuth();
@@ -1287,10 +1292,27 @@ function showScreen(name){
   document.getElementById('btnProfilo').setAttribute('aria-current', name==='profilo' ? 'page' : 'false');  // titolo della sezione accanto al marchio: dice sempre dove ci si trova
   const APP_NOMI={budget:'Budget',spese:'Spese EC',docenti:'Docenti',field:'Field Activities'};
   const SEZ_NOMI={backend:'Backend',utenti:'Utenti',permessi:'Permessi',profilo:'Profilo'};
+  SIM_render();
   const sec=name==='app' ? APP_NOMI[currentApp] : SEZ_NOMI[name];
   const bs=document.getElementById('brandSec'); bs.textContent=sec||''; bs.hidden=!sec;
   // dove sei si ricorda per questa finestra: un refresh (o il rientro) riporta nella stessa app invece che alla Home
   if(name==='landing'||name==='app'||name==='backend') VIEW_save(name==='app'?{s:'app',app:currentApp}:{s:name});
+}
+/* ---- «Accedi come» (solo admin): simula la VISTA di un altro utente (riquadri e schede visibili). I dati e i permessi restano quelli dell'admin.
+   La scelta sta in sessionStorage (naba_sim): vale per questa scheda del browser, si toglie con «Esci dalla simulazione» o con «Esci». Le app la leggono e,
+   per chi non e' admin, la ignorano. */
+var SIM_KEY="naba_sim";
+function SIM_get(){ try{ const s=JSON.parse(sessionStorage.getItem(SIM_KEY)||"null"); return (s&&s.email&&s.role)?s:null; }catch(e){ return null; } }
+function SIM_set(u){ try{ sessionStorage.setItem(SIM_KEY,JSON.stringify({email:u.email,role:u.role,extra_roles:u.extra_roles||[]})); }catch(e){} }
+function SIM_clear(){ try{ sessionStorage.removeItem(SIM_KEY); }catch(e){} }
+function SIM_render(){
+  const bar=document.getElementById('simBar'); if(!bar) return;
+  const s=SIM_get(), on=!!s&&screen!=='login'&&!!cloudSession;
+  bar.hidden=!on; if(!on){ bar.textContent=''; return; }
+  const nome=id=>(ROLES_PORTALE.find(r=>r.id===id)||{}).nome||id;
+  const tag=(s.extra_roles||[]).length?' + '+s.extra_roles.map(nome).join(' + '):'';
+  bar.innerHTML=`<span>Stai simulando la vista di <b>${esc(s.email)}</b> (${esc(nome(s.role))}${esc(tag)}). Cambia solo quali sezioni vedi: i dati e i permessi restano quelli dell'admin.</span><button type="button" id="simExit">Esci dalla simulazione</button>`;
+  document.getElementById('simExit').onclick=()=>{ SIM_clear(); VIEW_clear(); location.reload(); };
 }
 var VIEW_KEY="naba_portal_view", _viewRestored=false;
 var VIEW_BOOT=(function(){ try{ return JSON.parse(sessionStorage.getItem(VIEW_KEY)||"null"); }catch(e){ return null; } })();   // letto SUBITO, prima che la Home lo sovrascriva
@@ -1362,7 +1384,7 @@ function updateLanding(){
   }
   _landingRetries=0;
   document.getElementById('landingLoading').style.display='none'; // risolto: la card giusta rimpiazza il messaggio, non ci convivono
-  const role=frameRole(), isAdmin=role==='admin'||role==='responsabile'; // il responsabile ha il Backend (tranne le card riservate all'admin, vedi sotto)
+  const realRole=frameRole(), simU=(realRole==='admin')?SIM_get():null, role=simU?simU.role:realRole, isAdmin=role==='admin'||role==='responsabile';   // con «Accedi come» la Home segue il ruolo simulato // il responsabile ha il Backend (tranne le card riservate all'admin, vedi sotto)
   const hasBudget=bState==='visible', hasSpese=sState==='visible', hasDocenti=dState==='visible', hasField=fState==='visible';
   document.getElementById('landingSub').textContent = cloudUser() ? ('Connesso come '+cloudUser()) : '';
   document.getElementById('cardBudget').style.display = hasBudget ? '' : 'none';
@@ -1537,6 +1559,7 @@ function renderUtentiTable(){
       <td style="text-align:center"><input type="checkbox" class="uAttivoChk" aria-label="Attivo: ${esc(email)}" data-email="${esc(email)}" ${u.attivo!==false?'checked':''}></td>
       <td class="usub">${fmtLastSeen(u.last_seen_at)}</td>
       <td style="white-space:nowrap">
+        ${email.toLowerCase()===String(cloudUser()||'').toLowerCase()?'':`<button type="button" class="urowbtn" data-sim="${esc(email)}" title="Simula la vista di questo utente: vedi quali sezioni ha, senza cambiare dati">Accedi come</button>`}
         <button type="button" class="urowbtn" data-reset="${esc(email)}" title="Invia email per impostare una nuova password">Invia link reset</button>
         <button type="button" class="urowbtn danger" data-del="${esc(email)}" title="Rimuovi">Elimina</button>
       </td>
@@ -1633,6 +1656,12 @@ function wireUtentiTable(){
     delete UTENTI_DATA.users[email];
     renderUtentiTable();
     toast('Utente rimosso');
+  });
+  document.querySelectorAll('[data-sim]').forEach(b=>b.onclick=()=>{
+    const email=b.dataset.sim, u=UTENTI_DATA.users[email]; if(!u) return;
+    if(!ROLES_PORTALE.some(r=>r.id===u.role)){ toast('Questo utente non ha un ruolo valido: scegli prima il ruolo'); return; }
+    if(u.attivo===false){ toast('Utente disattivato: non vedrebbe nessuna sezione'); return; }
+    SIM_set({email:(u.dbEmail||email).toLowerCase(),role:u.role,extra_roles:u.extra_roles||[]}); VIEW_clear(); location.reload();   // si riparte dalla Home con la vista simulata
   });
   document.querySelectorAll('[data-reset]').forEach(b=>b.onclick=async()=>{
     const email=b.dataset.reset;

@@ -1070,6 +1070,15 @@ function tabVisible(tool,tabKey,role){
 // ruolo principale + eventuali "tag" extra (bdg_app_users.extra_roles, es. un orientatore reso
 // anche docente) — la visibilità di una tab è l'unione tra tutti questi ruoli, gestiti dalla
 // schermata "Utenti" nel Backend del Portale
+// «Accedi come» (solo admin): simula la VISTA di un altro utente, cioe' quali schede vede. I dati e i permessi restano quelli dell'admin.
+// La scelta sta in sessionStorage (naba_sim, scritta dal Portale) e vale solo per questa scheda del browser; per un non admin non ha nessun effetto.
+function simRoles(){
+  try{
+    if(!(isAdminReal())) return null;
+    const s=JSON.parse(sessionStorage.getItem('naba_sim')||'null'); if(!s||!s.role) return null;
+    return [s.role,...(Array.isArray(s.extra_roles)?s.extra_roles:[])].filter(Boolean);
+  }catch(e){ return null; }
+}
 function effectiveRoles(){
   const email=(CURRENT.email||'').toLowerCase();
   const u=email && (STATE.appUsers||{})[email];
@@ -1133,11 +1142,11 @@ function applyRole(){
   const vg=document.getElementById('viewSel').closest('.hgroup'); if(vg) vg.style.display=isAdmin?'':'none';
   const active=document.querySelector('nav.tabs button.on');
   let anyVisible=false, firstBtn=null, activeHidden=false;
-  const roles=effectiveRoles();
+  const roles=simRoles()||effectiveRoles();
   document.querySelectorAll('nav.tabs button[data-tab]').forEach(b=>{
     // Impostazioni (anagrafica viaggiatori, mappatura, backup): solo l'admin REALE, anche se il
     // responsabile lavora con la vista admin (la matrice gli nega la scrittura sui viaggiatori)
-    const vis=roles.some(r=>tabVisible('spese_ec',b.dataset.tab,r)) && (b.dataset.tab!=='impostazioni' || isAdminReal());
+    const vis=roles.some(r=>tabVisible('spese_ec',b.dataset.tab,r)) && (b.dataset.tab!=='impostazioni' || (simRoles()?simRoles().includes('admin'):isAdminReal()));
     b.style.display=vis?'':'none';
     if(vis){ anyVisible=true; if(!firstBtn) firstBtn=b; } else if(b===active) activeHidden=true;
   });

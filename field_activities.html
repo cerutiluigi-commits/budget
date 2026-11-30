@@ -1437,6 +1437,15 @@ function computeIdentity(){
   return {role:roleForEmail(email)||'none',email:String(email).toLowerCase()};
 }
 // ruolo principale + eventuali "tag" extra (bdg_app_users.extra_roles), come nelle altre app
+// «Accedi come» (solo admin): simula la VISTA di un altro utente, cioe' quali schede vede. I dati e i permessi restano quelli dell'admin.
+// La scelta sta in sessionStorage (naba_sim, scritta dal Portale) e vale solo per questa scheda del browser; per un non admin non ha nessun effetto.
+function simRoles(){
+  try{
+    if(!(CURRENT.role==='admin')) return null;
+    const s=JSON.parse(sessionStorage.getItem('naba_sim')||'null'); if(!s||!s.role) return null;
+    return [s.role,...(Array.isArray(s.extra_roles)?s.extra_roles:[])].filter(Boolean);
+  }catch(e){ return null; }
+}
 function effectiveRoles(){
   const email=(CURRENT.email||'').toLowerCase();
   const u=email&&(STATE.appUsers||{})[email];
@@ -1459,7 +1468,7 @@ function fieldTabKey(){
   const t=(STATE.tabVisibility&&STATE.tabVisibility[TOOL])||{};
   return TAB_KEYS.find(k=>t[k])||Object.keys(t)[0]||TAB_KEYS[0];
 }
-function fieldTabVisible(){ const k=fieldTabKey(); return effectiveRoles().some(r=>tabVisible(TOOL,k,r)); }
+function fieldTabVisible(){ const k=fieldTabKey(); return (simRoles()||effectiveRoles()).some(r=>tabVisible(TOOL,k,r)); }
 // il Portale legge questa funzione: null finché il ruolo non è verificato per davvero (sessione + dati caricati)
 function currentRole(){
   if(cloudCfg()&&!cloudChecked) return null;

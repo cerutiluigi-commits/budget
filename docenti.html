@@ -1306,6 +1306,15 @@ function tabVisible(tool,tabKey,role){
 // anche docente) — la visibilità di una tab è l'unione tra tutti questi ruoli, gestiti dalla
 // schermata "Utenti" nel Backend del Portale. canManage() e i centri di costo del responsabile
 // restano legati al solo ruolo primario, non ai tag.
+// «Accedi come» (solo admin): simula la VISTA di un altro utente, cioe' quali schede vede. I dati e i permessi restano quelli dell'admin.
+// La scelta sta in sessionStorage (naba_sim, scritta dal Portale) e vale solo per questa scheda del browser; per un non admin non ha nessun effetto.
+function simRoles(){
+  try{
+    if(!(CURRENT.role==='admin')) return null;
+    const s=JSON.parse(sessionStorage.getItem('naba_sim')||'null'); if(!s||!s.role) return null;
+    return [s.role,...(Array.isArray(s.extra_roles)?s.extra_roles:[])].filter(Boolean);
+  }catch(e){ return null; }
+}
 function effectiveRoles(){
   const email=(CURRENT.email||'').toLowerCase();
   const u=email && (STATE.appUsers||{})[email];
@@ -1378,7 +1387,7 @@ function applyRole(){
   updateViewIndicator();
   const active=document.querySelector('nav.tabs button.on');
   let anyVisible=false, firstBtn=null, activeHidden=false;
-  const roles=effectiveRoles();
+  const roles=simRoles()||effectiveRoles();
   document.querySelectorAll('nav.tabs button[data-tab]').forEach(b=>{
     const vis=roles.some(r=>tabVisible('docenti',b.dataset.tab,r));
     b.style.display=vis?'':'none';
