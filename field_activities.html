@@ -2866,10 +2866,9 @@ function renderScuole(){
     :`<div class="empty"><b>Nessuna scuola con questi filtri</b>Cambia la ricerca o azzera i filtri.</div>`);
   const mb=box.querySelector&&box.querySelector("#btnSchMore"); if(mb) mb.onclick=()=>{ SCH.show+=100; renderScuole(); };
 }
-// regioni di Salesforce: «CORE_PKL_» + nome (confermato per Lombardia: «CORE_PKL_Lombardia»); le regioni con piu' parole vanno confermate prima dell'import
-const SF_REGIONI={};   // eventuali valori esatti: {"EMILIA ROMAGNA":"CORE_PKL_…"}
-const SF_REGIONI_DA_VERIFICARE=new Set(["EMILIA ROMAGNA","FRIULI VENEZIA GIULIA","TRENTINO ALTO ADIGE","VALLE D AOSTA"]);
-function sfRegion(r){ const k=schKey(r); return {v:SF_REGIONI[k]||("CORE_PKL_"+String(r||"").trim().replace(/[^A-Za-z0-9]+/g,"_").replace(/^_+|_+$/g,"")),verify:!SF_REGIONI[k]&&SF_REGIONI_DA_VERIFICARE.has(k)}; }
+// regioni di Salesforce (picklist IT_DiplomaRegion__c): valori API confermati. Una regione fuori elenco si costruisce «CORE_PKL_» + nome senza spazi e si segnala da verificare
+const SF_REGIONI={"ABRUZZO":"CORE_PKL_Abruzzo","VALLE D AOSTA":"CORE_PKL_ValleDAosta","PUGLIA":"CORE_PKL_Puglia","BASILICATA":"CORE_PKL_Basilicata","CALABRIA":"CORE_PKL_Calabria","CAMPANIA":"CORE_PKL_Campania","CANTON TICINO":"CORE_PKL_CantonTicino","EMILIA ROMAGNA":"CORE_PKL_EmiliaRomagna","FRIULI VENEZIA GIULIA":"CORE_PKL_FriuliVeneziaGiulia","LAZIO":"CORE_PKL_Lazio","LIGURIA":"CORE_PKL_Liguria","LOMBARDIA":"CORE_PKL_Lombardia","MARCHE":"CORE_PKL_Marche","MOLISE":"CORE_PKL_Molise","PIEMONTE":"CORE_PKL_Piemonte","SAN MARINO":"CORE_PKL_SanMarino","SARDEGNA":"CORE_PKL_Sardegna","SICILIA":"CORE_PKL_Sicilia","TRENTINO ALTO ADIGE":"CORE_PKL_TrentinoAltoAdigeSudtirol","TRENTINO ALTO ADIGE SUDTIROL":"CORE_PKL_TrentinoAltoAdigeSudtirol","TOSCANA":"CORE_PKL_Toscana","UMBRIA":"CORE_PKL_Umbria","VENETO":"CORE_PKL_Veneto","STATO ESTERO":"CORE_PKL_ForeignCountry"};
+function sfRegion(r){ const k=schKey(r); if(SF_REGIONI[k]) return {v:SF_REGIONI[k],verify:false}; return {v:"CORE_PKL_"+String(r||"").trim().split(/[^A-Za-z0-9]+/).filter(Boolean).map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(""),verify:true}; }
 const SF_HEAD=["Name","IT_DiplomaCity__c","IT_DiplomaProvince__c","IT_DiplomaRegion__c","IT_DiplomaCountry__c","IT_Type__c"];
 function sfCell(v){ const s=String(v==null?"":v); return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; }
 // righe nel formato per l'import in Salesforce (oggetto School): campi API, valori delle picklist
