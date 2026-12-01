@@ -1033,6 +1033,7 @@ main.wide{max-width:1560px}
       </div>
       <button class="btn ghost" id="btnSchRefresh" type="button" title="Rilegge le scuole dal database">Aggiorna</button>
       <button class="btn ghost" id="xlsSch" type="button" title="Scarica in Excel le scuole mostrate">Scarica Excel</button>
+      <button class="btn ghost" id="btnSchNew" type="button" title="Aggiunge una scuola mancante all'anagrafica">+ Nuova scuola</button>
       <button class="btn" id="btnSchSf" type="button" title="Scarica il CSV per Salesforce delle scuole nuove e le segna come esportate">Esporta nuove per Salesforce</button>
     </div>
     <div class="card filters" role="search" aria-label="Filtri delle scuole">
@@ -1318,7 +1319,7 @@ main.wide{max-width:1560px}
         <div class="field full"><label for="nsNome">Nome della scuola <span class="req">*</span></label><input id="nsNome" autocomplete="off" placeholder="es. Carducci"><div class="fhint" id="nsPreview" aria-live="polite"></div></div>
         <div class="field"><label for="nsRegione">Regione <span class="req">*</span></label><select id="nsRegione"></select></div>
         <div class="field"><label for="nsProv">Provincia <span class="req">*</span></label><select id="nsProv"></select></div>
-        <div class="field"><label for="nsCitta">Città <span class="req">*</span></label><input id="nsCitta" autocomplete="off"></div>
+        <div class="field"><label for="nsCitta">Città <span class="req">*</span></label><input id="nsCitta" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="nsCittaAc" autocomplete="off"><div class="ac-list" id="nsCittaAc" role="listbox" aria-label="Città suggerite"></div></div>
         <div class="field"><label for="nsTipo">Tipo</label><select id="nsTipo"><option value="High School">High School</option></select></div>
       </div>
       <div id="nsDup" style="display:none"></div>
@@ -2747,34 +2748,40 @@ function regionsList(){ return [...new Set((STATE.provinces||[]).map(p=>p.region
 /* -- finestra «Nuova scuola» (dalla Nuova attivita') -- */
 let NS=null;
 function nsMsg(msg){ const m=document.getElementById("nsMsg"); m.style.display=msg?"block":"none"; m.textContent=msg||""; if(msg){ sfx('err'); } }
-function nsFillProvinces(){
+function nsFillProvinces(extra){
   const reg=document.getElementById("nsRegione").value, sel=document.getElementById("nsProv"), cur=sel.value;
-  const list=(STATE.provinces||[]).filter(p=>!reg||p.regione===reg).map(p=>[String(p.provincia).toUpperCase(),(p.capoluogo?String(p.capoluogo).replace(/-/g," ")+" ":"")+"("+String(p.provincia).toUpperCase()+")"]).sort((a,b)=>a[1].localeCompare(b[1],'it'));
+  const list0=(STATE.provinces||[]).filter(p=>!reg||p.regione===reg).map(p=>[String(p.provincia).toUpperCase(),(p.capoluogo?String(p.capoluogo).replace(/-/g," ")+" ":"")+"("+String(p.provincia).toUpperCase()+")"]).sort((a,b)=>a[1].localeCompare(b[1],'it'));
+  const list=(extra&&!list0.some(x=>x[0]===extra))?list0.concat([[extra,extra]]):list0;   // una sigla che Google conosce e il nostro elenco no
   sel.innerHTML=`<option value="">Scegli…</option>`+list.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join("");
   if(list.some(x=>x[0]===cur)) sel.value=cur;
 }
-function openSchoolModal(){
-  if(!MODAL) return;
+function openSchoolModal(fromTab){
+  fromTab=fromTab===true;   // dalla scheda «Scuole» (nessuna attivita' aperta): la scuola si aggiunge e basta
+  if(!fromTab&&!MODAL) return;
   if(offlineNow()){ toast("Serve la connessione per aggiungere una scuola.",'err'); return; }
-  NS={busy:false};
+  NS={busy:false,tab:fromTab,token:gpToken()};
   const regs=regionsList();
   document.getElementById("nsRegione").innerHTML=`<option value="">Scegli…</option>`+regs.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join("");
-  const typed=MODAL.schoolId==null?document.getElementById("aScuola").value.trim():"";
+  const typed=(!fromTab&&MODAL.schoolId==null)?document.getElementById("aScuola").value.trim():"";
   document.getElementById("nsNome").value=typed.replace(/\s+-\s+[^-]+$/,"");
-  const reg0=document.getElementById("aRegione").value.trim(), prov0=document.getElementById("aProv").value.trim().toUpperCase();
+  const reg0=fromTab?"":document.getElementById("aRegione").value.trim(), prov0=fromTab?"":document.getElementById("aProv").value.trim().toUpperCase();
   const p0=provinceBySigla(prov0);
   document.getElementById("nsRegione").value=regs.includes(reg0)?reg0:(p0&&regs.includes(p0.regione)?p0.regione:"");
   nsFillProvinces(); if(prov0) document.getElementById("nsProv").value=prov0;   // una sigla che non e' nell'elenco lascia «Scegli…»
-  document.getElementById("nsCitta").value=document.getElementById("aCitta").value.trim();
+  document.getElementById("nsCitta").value=fromTab?"":document.getElementById("aCitta").value.trim(); gpClose();
   document.getElementById("nsTipo").value="High School";
   document.getElementById("nsDup").style.display="none"; document.getElementById("nsDup").innerHTML=""; nsMsg("");
   nsPreview();
   openOverlay("schoolOverlay","nsNome");
 }
-function closeSchoolModal(){ NS=null; closeOverlay("schoolOverlay"); }
+function closeSchoolModal(){ NS=null; gpClose(); closeOverlay("schoolOverlay"); }
 function nsPreview(){ const n=document.getElementById("nsNome").value, c=document.getElementById("nsCitta").value; const f=schNameFull(n,c); document.getElementById("nsPreview").textContent=f?("Nome in anagrafica e in Salesforce: "+f):""; }
 // la scuola scelta (esistente o appena creata) finisce nell'attivita' come se fosse stata scelta dall'elenco
-function nsUseSchool(s){ closeSchoolModal(); if(!MODAL) return; _acItems=[s]; pickSchool(0); toast("Scuola scelta: "+s.nome); }
+function nsUseSchool(s){
+  const tab=!!(NS&&NS.tab); closeSchoolModal();
+  if(tab){ SCH.f.q=s.nome; SCH.f.stato=""; SCH.f.regione=""; SCH.show=100; renderScuole(); toast(s.stato_sf==='new'?"Scuola aggiunta: "+s.nome:"Scuola già presente: "+s.nome); return; }   // dalla scheda Scuole: la si mostra in elenco
+  if(!MODAL) return; _acItems=[s]; pickSchool(0); toast("Scuola scelta: "+s.nome);
+}
 async function nsSave(force){
   if(!NS||NS.busy) return;
   const nome=document.getElementById("nsNome").value.trim(), citta=document.getElementById("nsCitta").value.trim(), prov=document.getElementById("nsProv").value, reg=document.getElementById("nsRegione").value, tipo=document.getElementById("nsTipo").value||"High School";
@@ -2804,7 +2811,7 @@ async function nsSave(force){
     const row=Array.isArray(r.data)?r.data[0]:r.data;
     if(!row||!row.id){ nsMsg("La scuola non risulta salvata: controlla e riprova."); return; }
     if(SCH.loaded) SCH.rows.unshift(row);
-    flashSynced(); sfx('ok'); nsUseSchool(row);
+    flashSynced(); sfx('ok'); nsUseSchool(row);   // dalla scheda Scuole la mostra in elenco
   }catch(e){ console.error(e); nsMsg("Non è stato possibile salvare: "+errText(e)+"."); }
   finally{ if(NS) NS.busy=false; btn.disabled=false; }
 }
@@ -2817,6 +2824,53 @@ function nsShowSimilar(found){
   box.style.display=""; NS.found=found; sfx('err');
   box.querySelectorAll("[data-nsuse]").forEach(b=>b.onclick=()=>nsUseSchool(found[+b.dataset.nsuse].c));
   const f=box.querySelector&&box.querySelector("#nsForce"); if(f) f.onclick=()=>nsSave(true);
+}
+/* -- città con i suggerimenti di Google (Places API, nuova): scegliendone una si compilano città, provincia e regione. Serve una chiave API del browser
+   (GOOGLE_PLACES_KEY, limitata al sito e alla sola Places API); senza chiave il campo resta un normale campo di testo. Si inviano a Google solo le lettere della città. -- */
+let GOOGLE_PLACES_KEY="";
+function gpEnabled(){ return !!GOOGLE_PLACES_KEY&&typeof fetch==="function"; }
+function gpToken(){ try{ if(typeof crypto!=="undefined"&&crypto.randomUUID) return crypto.randomUUID(); }catch(e){} return "s"+Math.random().toString(36).slice(2)+Date.now().toString(36); }
+let _gpT=null, _gpSeq=0, _gpItems=[];
+function gpClose(){ clearTimeout(_gpT); _gpSeq++; _gpItems=[]; try{ const l=document.getElementById("nsCittaAc"); l.classList.remove("on"); l.innerHTML=""; document.getElementById("nsCitta").setAttribute("aria-expanded","false"); }catch(e){} }
+async function gpSuggest(input){
+  const r=await fetch("https://places.googleapis.com/v1/places:autocomplete",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":GOOGLE_PLACES_KEY},body:JSON.stringify({input,includedPrimaryTypes:["locality"],includedRegionCodes:["it"],languageCode:"it",sessionToken:NS&&NS.token})});
+  if(!r.ok) throw new Error("Google "+r.status);
+  const j=await r.json();
+  return (j.suggestions||[]).map(s=>s.placePrediction).filter(Boolean).slice(0,6).map(p=>({id:p.placeId,main:(p.structuredFormat&&p.structuredFormat.mainText&&p.structuredFormat.mainText.text)||(p.text&&p.text.text)||"",sub:(p.structuredFormat&&p.structuredFormat.secondaryText&&p.structuredFormat.secondaryText.text)||""}));
+}
+// città, sigla della provincia e regione del luogo scelto (regione riportata a quelle del nostro elenco: «Trentino-Alto Adige/Südtirol» -> «Trentino-Alto Adige»)
+async function gpDetails(id){
+  const r=await fetch("https://places.googleapis.com/v1/places/"+encodeURIComponent(id)+"?languageCode=it&sessionToken="+encodeURIComponent((NS&&NS.token)||""),{headers:{"X-Goog-Api-Key":GOOGLE_PLACES_KEY,"X-Goog-FieldMask":"displayName,addressComponents"}});
+  if(!r.ok) throw new Error("Google "+r.status);
+  const j=await r.json(), comp=t=>(j.addressComponents||[]).find(c=>(c.types||[]).includes(t));
+  const prov=comp("administrative_area_level_2"), reg=comp("administrative_area_level_1");
+  const rk=schKey(reg&&reg.longText), regione=regionsList().find(x=>{ const k=schKey(x); return k===rk||(rk&&rk.startsWith(k+" ")); })||"";
+  return {citta:(j.displayName&&j.displayName.text)||"",provincia:String((prov&&prov.shortText)||"").toUpperCase(),regione};
+}
+function gpRender(items){
+  const l=document.getElementById("nsCittaAc"); _gpItems=items;
+  if(!items.length){ gpClose(); return; }
+  l.innerHTML=items.map((s,i)=>`<div class="ac-item" role="option" id="gpOpt${i}" data-i="${i}" aria-selected="false"><div class="nm">${esc(s.main)}</div><div class="mt">${esc(s.sub)}</div></div>`).join("");
+  l.classList.add("on"); document.getElementById("nsCitta").setAttribute("aria-expanded","true");
+  l.querySelectorAll&&l.querySelectorAll(".ac-item").forEach(el=>el.onmousedown=e=>{ e.preventDefault(); gpPick(+el.dataset.i); });
+}
+async function gpPick(i){
+  const s=_gpItems[i]; if(!s||!NS) return; gpClose();
+  try{
+    const d=await gpDetails(s.id); if(!NS) return;
+    document.getElementById("nsCitta").value=d.citta||s.main;
+    if(d.regione){ document.getElementById("nsRegione").value=d.regione; nsFillProvinces(d.provincia); }
+    else nsFillProvinces(d.provincia);
+    if(d.provincia) document.getElementById("nsProv").value=d.provincia;
+    nsPreview();
+  }catch(e){ console.error(e); document.getElementById("nsCitta").value=s.main; nsPreview(); }   // senza i dettagli resta almeno il nome della citta'
+}
+function gpOnInput(){
+  nsPreview(); clearTimeout(_gpT);
+  const v=document.getElementById("nsCitta").value.trim();
+  if(!gpEnabled()||!NS||v.length<3||offlineNow()){ gpClose(); return; }
+  const seq=++_gpSeq;
+  _gpT=setTimeout(async()=>{ try{ const it=await gpSuggest(v); if(seq===_gpSeq&&NS) gpRender(it); }catch(e){ console.warn("Suggerimenti Google non disponibili:",e&&e.message); if(seq===_gpSeq) gpClose(); } },250);
 }
 /* -- scheda «Scuole» (admin e responsabile): tutte, solo le nuove, esportazione per Salesforce -- */
 const SCH={rows:[],loaded:false,loading:false,err:"",noNew:false,show:100,f:{q:"",stato:"",regione:""}};
@@ -5856,11 +5910,13 @@ function wire(){
   document.getElementById("aCitta").addEventListener("input",()=>{ if(MODAL) MODAL.anywhere=false; });
   document.getElementById("aScuola").addEventListener("blur",()=>setTimeout(closeAc,150));
   // nuove scuole: dalla Nuova attivita' e scheda «Scuole»
-  document.getElementById("aNewSchool").onclick=openSchoolModal;
+  document.getElementById("aNewSchool").onclick=()=>openSchoolModal(false);
   document.getElementById("nsClose").onclick=closeSchoolModal; document.getElementById("nsCancel").onclick=closeSchoolModal;
   document.getElementById("nsSave").onclick=()=>nsSave(false);
   document.getElementById("nsRegione").addEventListener("change",nsFillProvinces);
-  ["nsNome","nsCitta"].forEach(id=>document.getElementById(id).addEventListener("input",nsPreview));
+  document.getElementById("nsNome").addEventListener("input",nsPreview); document.getElementById("nsCitta").addEventListener("input",gpOnInput);
+  document.getElementById("nsCitta").addEventListener("blur",()=>setTimeout(gpClose,200));
+  document.getElementById("btnSchNew").onclick=()=>openSchoolModal(true);
   document.getElementById("schoolOverlay").addEventListener("mousedown",e=>{ if(e.target.id==="schoolOverlay") closeSchoolModal(); });
   document.getElementById("schQ").addEventListener("input",()=>{ SCH.f.q=document.getElementById("schQ").value; SCH.show=100; renderScuole(); });
   document.getElementById("schStato").addEventListener("change",()=>{ SCH.f.stato=document.getElementById("schStato").value; SCH.show=100; renderScuole(); });
