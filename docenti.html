@@ -2058,17 +2058,25 @@ function renderAll(){ renderActivities(); renderRiepilogo(); renderChiusura(); r
 
 /* ============================ SCUOLE (ricerca live, mai caricate per intero) ============================ */
 let _schoolSearchT=null;
+// le scuole eliminate dalla scheda «Scuole» di Field Activities (deleted_at valorizzato) non si propongono; se la colonna non esiste ancora si riprova senza filtro
+let SCHOOL_NODEL=false;
 async function searchSchools(q, limit){
   if(!cloudReady()) return [];
   try{
-    let query=sb.from('bdg_schools').select('id,nome,citta,provincia,regione,tipo').limit(limit||30);
-    // ricerca per parole indipendente dall'ordine: ogni parola digitata deve comparire in almeno
-    // uno dei campi (nome/città/provincia/regione), non serve scrivere "Milano Liceo" nell'ordine esatto.
-    if(q&&q.trim()){
-      const terms=q.trim().split(/\s+/).filter(Boolean).map(t=>t.replace(/[,()%]/g,''));
-      terms.forEach(t=>{ if(t) query=query.or(`nome.ilike.%${t}%,citta.ilike.%${t}%,provincia.ilike.%${t}%,regione.ilike.%${t}%`); });
-    }
-    const {data,error}=await query.order('nome');
+    const run=nodel=>{
+      let query=sb.from('bdg_schools').select('id,nome,citta,provincia,regione,tipo').limit(limit||30);
+      if(!nodel) query=query.is('deleted_at',null);
+      // ricerca per parole indipendente dall'ordine: ogni parola digitata deve comparire in almeno
+      // uno dei campi (nome/città/provincia/regione), non serve scrivere "Milano Liceo" nell'ordine esatto.
+      if(q&&q.trim()){
+        const terms=q.trim().split(/\s+/).filter(Boolean).map(t=>t.replace(/[,()%]/g,''));
+        terms.forEach(t=>{ if(t) query=query.or(`nome.ilike.%${t}%,citta.ilike.%${t}%,provincia.ilike.%${t}%,regione.ilike.%${t}%`); });
+      }
+      return query.order('nome');
+    };
+    let res=await run(SCHOOL_NODEL);
+    if(res.error&&!SCHOOL_NODEL&&(res.error.code==='42703'||/deleted_at/i.test(String(res.error.message||'')))){ SCHOOL_NODEL=true; res=await run(true); }
+    const {data,error}=res;
     if(error) throw error;
     (data||[]).forEach(s=>{ SCHOOL_CACHE[s.id]=s; });
     return data||[];
@@ -3775,10 +3783,15 @@ async function anaFetchSchools(reset){
   const tok=++S.tok; S.loading=true; S.error=''; renderAnagrafiche();
   try{
     const from=S.page*ANA_PAGE;
-    let query=sb.from('bdg_schools').select('id,nome,citta,provincia,regione,tipo').order('nome').order('id').range(from,from+ANA_PAGE-1);
-    const q=cleanTxt(ANA.q);
-    if(q) q.split(' ').map(t=>t.replace(/[,()%*]/g,'')).filter(Boolean).forEach(t=>{ query=query.or('nome.ilike.%'+t+'%,citta.ilike.%'+t+'%,provincia.ilike.%'+t+'%,regione.ilike.%'+t+'%'); });
-    const res=await query;
+    const mk=nodel=>{
+      let query=sb.from('bdg_schools').select('id,nome,citta,provincia,regione,tipo').order('nome').order('id').range(from,from+ANA_PAGE-1);
+      if(!nodel) query=query.is('deleted_at',null);   // senza le scuole eliminate dalla scheda Scuole di Field Activities
+      const q=cleanTxt(ANA.q);
+      if(q) q.split(' ').map(t=>t.replace(/[,()%*]/g,'')).filter(Boolean).forEach(t=>{ query=query.or('nome.ilike.%'+t+'%,citta.ilike.%'+t+'%,provincia.ilike.%'+t+'%,regione.ilike.%'+t+'%'); });
+      return query;
+    };
+    let res=await mk(SCHOOL_NODEL);
+    if(res.error&&!SCHOOL_NODEL&&(res.error.code==='42703'||/deleted_at/i.test(String(res.error.message||'')))){ SCHOOL_NODEL=true; res=await mk(true); }
     if(tok!==S.tok) return;            // risposta superata da una ricerca piu' recente
     if(res.error) throw res.error;
     const rows=res.data||[];
