@@ -439,6 +439,12 @@ main.wide{max-width:1560px}
 .fv-all input{width:auto;margin:0;accent-color:var(--accent)}
 .pchip .spr{border:0;background:none;color:var(--accent-ink);font-size:11px;font-weight:600;cursor:pointer;padding:0 0 0 6px;text-decoration:underline}
 .pchip .alld{font-size:10.5px;color:var(--ink-mute);margin-left:5px}
+.linkbtn{border:0;background:none;padding:2px 0;margin-top:2px;font:inherit;font-size:12.5px;font-weight:600;color:var(--accent-ink);text-decoration:underline;cursor:pointer}
+.ns-sim{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.schb{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--surface-mute);color:var(--ink-soft)}
+.schb.new{background:var(--warn-soft);color:var(--warn)}
+.schb.exported{background:var(--info-soft);color:var(--info-ink)}
+.sch-t th,.sch-t td{white-space:nowrap}
 .chk-grp{display:flex;flex-wrap:wrap;gap:6px;min-height:38px;align-items:center}
 .chk-grp .chk{display:inline-flex;align-items:center;gap:6px;margin:0;padding:6px 10px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);font-family:'Inter',sans-serif;font-size:13.5px;letter-spacing:0;text-transform:none;color:var(--ink);cursor:pointer}
 .chk-grp .chk input{width:auto;margin:0;accent-color:var(--accent)}
@@ -863,6 +869,7 @@ main.wide{max-width:1560px}
         <button type="button" data-tab="report" style="display:none">Field Reporting</button>
     <button type="button" data-tab="calendario" style="display:none">Calendario fiere</button>
     <button type="button" data-tab="gestione" style="display:none">Gestione</button>
+    <button type="button" data-tab="scuole" style="display:none">Scuole</button>
     <button type="button" data-tab="obiettivi" style="display:none">Obiettivi</button>
     <button type="button" data-tab="import" style="display:none">Import</button>
   </nav>
@@ -1018,6 +1025,27 @@ main.wide{max-width:1560px}
   </section>
 
   <!-- IMPORT ATTIVITÀ: solo admin e responsabili -->
+  <section class="panel" id="panel-scuole" aria-labelledby="schHeading">
+    <div class="bar">
+      <div class="grow">
+        <h2 class="sec" id="schHeading"><span class="ico" data-ico="pin" aria-hidden="true"></span>Scuole</h2>
+        <p class="sec-desc" style="margin:0">Tutte le scuole dell'anagrafica. Le scuole aggiunte dagli orientatori sono «Nuove»: si esportano nel formato di Salesforce e passano a «Esportate».</p>
+      </div>
+      <button class="btn ghost" id="btnSchRefresh" type="button" title="Rilegge le scuole dal database">Aggiorna</button>
+      <button class="btn ghost" id="xlsSch" type="button" title="Scarica in Excel le scuole mostrate">Scarica Excel</button>
+      <button class="btn" id="btnSchSf" type="button" title="Scarica il CSV per Salesforce delle scuole nuove e le segna come esportate">Esporta nuove per Salesforce</button>
+    </div>
+    <div class="card filters" role="search" aria-label="Filtri delle scuole">
+      <div class="fgrid">
+        <div class="fld fq"><label for="schQ">Cerca</label><input id="schQ" type="search" placeholder="Nome, città, provincia…" autocomplete="off"></div>
+        <div class="fld"><label for="schStato">Mostra</label><select id="schStato"><option value="">Tutte</option><option value="new">Solo le nuove</option><option value="exported">Esportate</option><option value="sf">Già in Salesforce</option></select></div>
+        <div class="fld"><label for="schRegione">Regione</label><select id="schRegione"></select></div>
+      </div>
+    </div>
+    <div class="summary" id="schSummary" aria-live="polite"></div>
+    <div class="card" id="schList" aria-busy="true"></div>
+  </section>
+
   <section class="panel" id="panel-import" aria-labelledby="impHeading">
     <div class="bar">
       <div class="grow">
@@ -1130,6 +1158,7 @@ main.wide{max-width:1560px}
           <input id="aScuola" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="aScuolaAc" autocomplete="off" placeholder="Cerca per nome, città o provincia">
           <div class="ac-list" id="aScuolaAc" role="listbox" aria-label="Scuole trovate"></div>
           <div class="fhint" id="aScuolaInfo" aria-live="polite"></div>
+          <button type="button" class="linkbtn" id="aNewSchool">Non trovi la scuola? Aggiungila</button>
         </div>
         <div class="field" id="fl-aTipo"><label for="aTipo">Tipo di attività <span class="req">*</span></label><select id="aTipo" required></select></div>
         <div class="field"><label for="aClasse" id="aClasseL">Classe (anche più di una)</label><div class="chk-grp" id="aClasse" role="group" aria-labelledby="aClasseL"></div></div>
@@ -1278,6 +1307,26 @@ main.wide{max-width:1560px}
 </div>
 
 <!-- CONFERMA -->
+<!-- NUOVA SCUOLA (dalla Nuova attivita') -->
+<div class="overlay" id="schoolOverlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="nsTitle" style="max-width:600px">
+    <div class="mhead"><h3 id="nsTitle">Nuova scuola</h3><button class="iconx" id="nsClose" type="button" aria-label="Chiudi">&times;</button></div>
+    <div class="mbody">
+      <p class="hint" style="margin-top:0">Aggiungila solo se non la trovi in elenco: prima controlla con altre parole del nome o con la città. Dopo il salvataggio la scuola la vedono tutti gli utenti.</p>
+      <div id="nsMsg" class="note-box err" role="alert" tabindex="-1" style="display:none"></div>
+      <div class="grid4">
+        <div class="field full"><label for="nsNome">Nome della scuola <span class="req">*</span></label><input id="nsNome" autocomplete="off" placeholder="es. Carducci"><div class="fhint" id="nsPreview" aria-live="polite"></div></div>
+        <div class="field"><label for="nsRegione">Regione <span class="req">*</span></label><select id="nsRegione"></select></div>
+        <div class="field"><label for="nsProv">Provincia <span class="req">*</span></label><select id="nsProv"></select></div>
+        <div class="field"><label for="nsCitta">Città <span class="req">*</span></label><input id="nsCitta" autocomplete="off"></div>
+        <div class="field"><label for="nsTipo">Tipo</label><select id="nsTipo"><option value="High School">High School</option></select></div>
+      </div>
+      <div id="nsDup" style="display:none"></div>
+    </div>
+    <div class="mfoot"><span class="sp"></span><button type="button" class="btn ghost" id="nsCancel">Annulla</button><button type="button" class="btn" id="nsSave">Controlla e salva</button></div>
+  </div>
+</div>
+
 <div class="overlay" id="confirmOverlay">
   <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMsg" style="max-width:440px">
     <div class="mhead"><h3 id="confirmTitle">Conferma</h3></div>
@@ -1715,7 +1764,7 @@ function showConfirm(title,msg,okLabel,cancelLabel){
     document.getElementById("confirmCancel").onclick=()=>done(false);
   });
 }
-function modalBusy(){ return ["actOverlay","confirmOverlay","fairOverlay","fairViewOverlay","wsViewOverlay","personOverlay"].some(id=>document.getElementById(id).classList.contains("on")); }
+function modalBusy(){ return ["actOverlay","confirmOverlay","fairOverlay","fairViewOverlay","wsViewOverlay","personOverlay","schoolOverlay"].some(id=>document.getElementById(id).classList.contains("on")); }
 
 /* ---- stato di sincronizzazione ---- */
 let SYNC={mode:'off'};   // off | on | sync | err | offline
@@ -1996,6 +2045,8 @@ function applyRole(){
   if(btnCal) btnCal.style.display=vis?'':'none';
   if(btnGes) btnGes.style.display=(vis&&isManager()&&!CURRENT.unverified)?'':'none';
   const btnOut=document.querySelector('nav.tabs button[data-tab="fuori"]'); if(btnOut) btnOut.style.display=(vis&&fuoriTabOn())?'':'none';
+  const btnSch=document.querySelector('nav.tabs button[data-tab="scuole"]'); if(btnSch) btnSch.style.display=(vis&&isManager()&&!CURRENT.unverified)?'':'none';
+  const nsb=document.getElementById("aNewSchool"); if(nsb) nsb.style.display=(vis&&canWrite()&&!CURRENT.unverified)?'':'none';
   const btnObj=document.querySelector('nav.tabs button[data-tab="obiettivi"]'); if(btnObj) btnObj.style.display=(vis&&isManager()&&!CURRENT.unverified)?'':'none';
   const btnImp=document.querySelector('nav.tabs button[data-tab="import"]'); if(btnImp) btnImp.style.display=(vis&&isManager()&&!CURRENT.unverified)?'':'none';
   const main=document.querySelector('main'); if(main) main.style.display=vis?'':'none';
@@ -2664,6 +2715,184 @@ function setAcIdx(n){
   if(items[_acIdx].scrollIntoView) items[_acIdx].scrollIntoView({block:"nearest"});
 }
 
+/* ---- NUOVE SCUOLE: l'orientatore aggiunge una scuola mancante (la vedono subito tutti); admin e responsabili hanno la scheda «Scuole» ed esportano per Salesforce ----
+   La scuola nuova si scrive con bdg_field_add_school (migrazione supabase_migration_field_nuove_scuole.sql): nome «NOME - CITTA'», stato «new», autore.
+   Prima di creare si cercano le scuole simili nella stessa provincia: se ce n'e' una l'orientatore NON puo' crearla (sceglie quella esistente); admin e responsabile
+   possono confermare comunque. L'esportazione per Salesforce scarica il CSV con i campi API e porta le scuole da «new» a «exported». */
+const SCH_STOP=new Set(["ISTITUTO","ISTITUTI","LICEO","LICEI","ISTRUZIONE","SUPERIORE","STATALE","STATALI","SCUOLA","SCUOLE","COMPRENSIVO","PARITARIO","PARITARIA","PRIVATO","PRIVATA","IIS","ISIS","IS","ITC","ITIS","IPSIA","IPSSAR","ITI","ITT","IPC","IC","DI","DEL","DELLA","DELLO","DEI","DEGLI","DELLE","E","ED","A","IL","LO","LA","L","D","S","SS","ST","I"]);
+function schKey(s){ return String(s==null?"":s).toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^A-Z0-9]+/g," ").trim(); }
+// il nome senza la «- CITTA'» finale (nell'anagrafica ogni scuola e' «NOME - CITTA'»)
+function schBase(nome,citta){ let k=schKey(nome); const c=schKey(citta); if(c&&k.endsWith(" "+c)) k=k.slice(0,-c.length-1).trim(); return k; }
+function schTokens(k){ return k.split(" ").filter(t=>t&&!SCH_STOP.has(t)); }
+function schLev(a,b){ const m=a.length,n=b.length; if(!m) return n; if(!n) return m; let p=Array.from({length:n+1},(_,j)=>j); for(let i=1;i<=m;i++){ const c=[i]; for(let j=1;j<=n;j++) c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); p=c; } return p[n]; }
+function schTokEq(a,b){ if(a===b) return true; const m=Math.max(a.length,b.length); if(m<5) return false; return schLev(a,b)<=(m>=9?2:1); }   // piccoli errori di battitura (Carduci / Carducci)
+// somiglianza 0..1 tra il nome nuovo e una scuola esistente: parole in comune; un nome contenuto nell'altro («Carducci» in «Scientifico Carducci») vale almeno 0,8
+function schSimilarity(nome,citta,cand){
+  const A=schTokens(schBase(nome,citta)), B=schTokens(schBase(cand.nome,cand.citta)); if(!A.length||!B.length) return 0;
+  const inter=A.filter(a=>B.some(b=>schTokEq(a,b))).length, j=inter/(A.length+B.length-inter);
+  return inter&&inter===Math.min(A.length,B.length)?Math.max(j,0.8):j;
+}
+// la citta' e' la stessa (anche scritta un po' diversa: «S. Giuliano» / «San Giuliano», un errore di battitura)?
+function schSameCity(a,b){ const x=schKey(a), y=schKey(b); if(!x||!y) return false; if(x===y) return true; const m=Math.max(x.length,y.length); return m>=5&&schLev(x,y)<=2; }
+// le scuole simili tra i candidati (stessa provincia): somiglianza >= 0,6 NELLA STESSA CITTA'. Lo stesso nome in un'altra citta' e' un'altra scuola (Carducci di Milano e di Sesto)
+function schFindSimilar(nome,citta,cands){
+  return (cands||[]).map(c=>({c,score:schSimilarity(nome,citta,c)})).filter(x=>x.score>=0.6&&schSameCity(citta,x.c.citta)).sort((a,b)=>b.score-a.score||String(a.c.nome).localeCompare(String(b.c.nome),'it')).slice(0,6);
+}
+async function schCandidates(prov){
+  const out=[]; for(let from=0;from<8000;from+=1000){ const r=await sb.from('bdg_schools').select('id,nome,citta,provincia,regione').eq('provincia',prov).range(from,from+999); if(r.error) throw r.error; out.push(...(r.data||[])); if((r.data||[]).length<1000) break; }
+  return out;
+}
+function schNameFull(nome,citta){ const n=String(nome||"").trim().toUpperCase().replace(/\s+/g," "), c=String(citta||"").trim().toUpperCase().replace(/\s+/g," "); if(!n||!c) return n; return schKey(n).endsWith(" "+schKey(c))?n:n+" - "+c; }
+function regionsList(){ return [...new Set((STATE.provinces||[]).map(p=>p.regione).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'it')); }
+/* -- finestra «Nuova scuola» (dalla Nuova attivita') -- */
+let NS=null;
+function nsMsg(msg){ const m=document.getElementById("nsMsg"); m.style.display=msg?"block":"none"; m.textContent=msg||""; if(msg){ sfx('err'); } }
+function nsFillProvinces(){
+  const reg=document.getElementById("nsRegione").value, sel=document.getElementById("nsProv"), cur=sel.value;
+  const list=(STATE.provinces||[]).filter(p=>!reg||p.regione===reg).map(p=>[String(p.provincia).toUpperCase(),(p.capoluogo?String(p.capoluogo).replace(/-/g," ")+" ":"")+"("+String(p.provincia).toUpperCase()+")"]).sort((a,b)=>a[1].localeCompare(b[1],'it'));
+  sel.innerHTML=`<option value="">Scegli…</option>`+list.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join("");
+  if(list.some(x=>x[0]===cur)) sel.value=cur;
+}
+function openSchoolModal(){
+  if(!MODAL) return;
+  if(offlineNow()){ toast("Serve la connessione per aggiungere una scuola.",'err'); return; }
+  NS={busy:false};
+  const regs=regionsList();
+  document.getElementById("nsRegione").innerHTML=`<option value="">Scegli…</option>`+regs.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join("");
+  const typed=MODAL.schoolId==null?document.getElementById("aScuola").value.trim():"";
+  document.getElementById("nsNome").value=typed.replace(/\s+-\s+[^-]+$/,"");
+  const reg0=document.getElementById("aRegione").value.trim(), prov0=document.getElementById("aProv").value.trim().toUpperCase();
+  const p0=provinceBySigla(prov0);
+  document.getElementById("nsRegione").value=regs.includes(reg0)?reg0:(p0&&regs.includes(p0.regione)?p0.regione:"");
+  nsFillProvinces(); if(prov0) document.getElementById("nsProv").value=prov0;   // una sigla che non e' nell'elenco lascia «Scegli…»
+  document.getElementById("nsCitta").value=document.getElementById("aCitta").value.trim();
+  document.getElementById("nsTipo").value="High School";
+  document.getElementById("nsDup").style.display="none"; document.getElementById("nsDup").innerHTML=""; nsMsg("");
+  nsPreview();
+  openOverlay("schoolOverlay","nsNome");
+}
+function closeSchoolModal(){ NS=null; closeOverlay("schoolOverlay"); }
+function nsPreview(){ const n=document.getElementById("nsNome").value, c=document.getElementById("nsCitta").value; const f=schNameFull(n,c); document.getElementById("nsPreview").textContent=f?("Nome in anagrafica e in Salesforce: "+f):""; }
+// la scuola scelta (esistente o appena creata) finisce nell'attivita' come se fosse stata scelta dall'elenco
+function nsUseSchool(s){ closeSchoolModal(); if(!MODAL) return; _acItems=[s]; pickSchool(0); toast("Scuola scelta: "+s.nome); }
+async function nsSave(force){
+  if(!NS||NS.busy) return;
+  const nome=document.getElementById("nsNome").value.trim(), citta=document.getElementById("nsCitta").value.trim(), prov=document.getElementById("nsProv").value, reg=document.getElementById("nsRegione").value, tipo=document.getElementById("nsTipo").value||"High School";
+  nsMsg("");
+  if(!nome){ nsMsg("Scrivi il nome della scuola."); document.getElementById("nsNome").focus(); return; }
+  if(!reg){ nsMsg("Scegli la regione."); document.getElementById("nsRegione").focus(); return; }
+  if(!prov){ nsMsg("Scegli la provincia."); document.getElementById("nsProv").focus(); return; }
+  if(!citta){ nsMsg("Scrivi la città."); document.getElementById("nsCitta").focus(); return; }
+  if(schNameFull(nome,citta).length>80){ nsMsg("Il nome completo («"+schNameFull(nome,citta)+"») supera gli 80 caratteri di Salesforce: accorcialo."); return; }
+  if(offlineNow()){ nsMsg("Serve la connessione per aggiungere una scuola: non è stata salvata."); return; }
+  NS.busy=true; const btn=document.getElementById("nsSave"); btn.disabled=true;
+  try{
+    if(!force){
+      let cands; try{ cands=await schCandidates(prov); }catch(e){ console.error(e); nsMsg("Non riesco a controllare che la scuola non esista già ("+errText(e)+"): non l'ho creata. Riprova."); return; }
+      const found=schFindSimilar(nome,citta,cands);
+      if(found.length){ nsShowSimilar(found); return; }
+    }
+    const r=await sb.rpc('bdg_field_add_school',{p_nome:nome,p_citta:citta,p_provincia:prov,p_regione:reg,p_tipo:tipo});
+    if(r.error){
+      cloudSetDot('err');
+      const e=r.error;
+      if(e.code==='23505'){ nsMsg("Questa scuola è già presente in anagrafica: cercala nell'elenco delle scuole."); return; }
+      if(isDenied(e)||e.code==='42501'){ nsMsg(DENY_MSG); return; }
+      if(e.code==='PGRST202'||e.code==='42883'||isMissingErr(e)){ nsMsg("Per aggiungere scuole serve aggiornare il database (supabase_migration_field_nuove_scuole.sql)."); return; }
+      nsMsg("Non è stato possibile salvare: "+errText(e)+"."); return;
+    }
+    const row=Array.isArray(r.data)?r.data[0]:r.data;
+    if(!row||!row.id){ nsMsg("La scuola non risulta salvata: controlla e riprova."); return; }
+    if(SCH.loaded) SCH.rows.unshift(row);
+    flashSynced(); sfx('ok'); nsUseSchool(row);
+  }catch(e){ console.error(e); nsMsg("Non è stato possibile salvare: "+errText(e)+"."); }
+  finally{ if(NS) NS.busy=false; btn.disabled=false; }
+}
+// scuole simili trovate: l'orientatore non puo' crearla, sceglie quella esistente; admin e responsabile possono confermare comunque
+function nsShowSimilar(found){
+  const box=document.getElementById("nsDup"), mgr=isManager();
+  box.innerHTML=`<div class="note-box err" role="alert"><b>Esistono già scuole simili in questa provincia.</b> ${mgr?"Se è davvero un'altra scuola puoi crearla comunque.":"Non puoi creare una scuola già presente: scegli quella giusta dall'elenco."}</div>`
+    +found.map((x,i)=>`<div class="ns-sim"><div><b>${esc(x.c.nome)}</b><div class="hint" style="margin:0">${esc([x.c.citta,x.c.provincia,x.c.regione].filter(Boolean).join(" · "))} · somiglianza ${Math.round(x.score*100)}%</div></div><button type="button" class="btn small" data-nsuse="${i}">Usa questa</button></div>`).join("")
+    +(mgr?`<div style="margin-top:10px"><button type="button" class="btn ghost small" id="nsForce">Crea comunque</button></div>`:"");
+  box.style.display=""; NS.found=found; sfx('err');
+  box.querySelectorAll("[data-nsuse]").forEach(b=>b.onclick=()=>nsUseSchool(found[+b.dataset.nsuse].c));
+  const f=box.querySelector&&box.querySelector("#nsForce"); if(f) f.onclick=()=>nsSave(true);
+}
+/* -- scheda «Scuole» (admin e responsabile): tutte, solo le nuove, esportazione per Salesforce -- */
+const SCH={rows:[],loaded:false,loading:false,err:"",noNew:false,show:100,f:{q:"",stato:"",regione:""}};
+const SCH_COLS='id,nome,citta,provincia,regione,tipo,stato_sf,created_by,created_at,exported_at,exported_by', SCH_COLS_BASE='id,nome,citta,provincia,regione,tipo';
+async function schLoad(force){
+  if(SCH.loading||(SCH.loaded&&!force)) return;
+  if(!cloudReady()){ SCH.err="Serve la connessione per leggere l'anagrafica delle scuole."; renderScuole(); return; }
+  SCH.loading=true; SCH.err=""; renderScuole();
+  const pull=async cols=>{ const out=[]; for(let from=0;;from+=1000){ const r=await sb.from('bdg_schools').select(cols).order('id').range(from,from+999); if(r.error) throw r.error; out.push(...(r.data||[])); if(!r.data||r.data.length<1000) break; } return out; };
+  try{
+    try{ SCH.rows=await pull(SCH_COLS); SCH.noNew=false; }
+    catch(e){ if(e&&(e.code==='42703'||/stato_sf|created_by|column/i.test(String(e.message||"")))){ SCH.rows=await pull(SCH_COLS_BASE); SCH.noNew=true; } else throw e; }   // migrazione non ancora applicata: si vede l'elenco, senza stato
+    SCH.loaded=true;
+  }catch(e){ console.error(e); SCH.err=isDenied(e)?DENY_MSG:"Non riesco a leggere le scuole: "+errText(e); }
+  finally{ SCH.loading=false; renderScuole(); }
+}
+function schStatoLabel(s){ return s==='new'?"Nuova":(s==='exported'?"Esportata":"Salesforce"); }
+function schFiltered(){
+  const F=SCH.f, q=norm(F.q);
+  return SCH.rows.filter(s=>{
+    if(F.stato==='new'&&s.stato_sf!=='new') return false;
+    if(F.stato==='exported'&&s.stato_sf!=='exported') return false;
+    if(F.stato==='sf'&&s.stato_sf) return false;
+    if(F.regione&&s.regione!==F.regione) return false;
+    if(q&&!norm([s.nome,s.citta,s.provincia,s.regione].join(" ")).includes(q)) return false;
+    return true;
+  }).sort((a,b)=>(a.stato_sf==='new'?0:1)-(b.stato_sf==='new'?0:1)||(a.stato_sf?String(b.created_at||"").localeCompare(String(a.created_at||"")):String(a.nome).localeCompare(String(b.nome),'it')));
+}
+function renderScuole(){
+  const box=document.getElementById("schList"), sum=document.getElementById("schSummary"); if(!box) return;
+  if(!(isManager()&&!CURRENT.unverified)){ box.innerHTML=""; sum.textContent=""; return; }
+  if(!SCH.loaded&&!SCH.loading&&!SCH.err){ schLoad(false); return; }
+  if(SCH.loading){ box.setAttribute("aria-busy","true"); box.innerHTML=`<div class="skel"></div><div class="skel"></div><div class="skel"></div><span class="sr-only">Caricamento delle scuole…</span>`; sum.textContent=""; return; }
+  box.setAttribute("aria-busy","false");
+  if(SCH.err){ box.innerHTML=`<div class="empty" role="alert"><b>Scuole non disponibili</b>${esc(SCH.err)}<br><button class="btn" id="btnSchRetry" type="button">Riprova</button></div>`; { const rb=box.querySelector&&box.querySelector("#btnSchRetry"); if(rb) rb.onclick=()=>schLoad(true); } sum.textContent=""; return; }
+  const regs=[...new Set(SCH.rows.map(s=>s.regione).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'it'));
+  const rs=document.getElementById("schRegione"); rs.innerHTML=`<option value="">Tutte</option>`+regs.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join(""); rs.value=SCH.f.regione;
+  document.getElementById("schQ").value=SCH.f.q; document.getElementById("schStato").value=SCH.f.stato;
+  const nNew=SCH.rows.filter(s=>s.stato_sf==='new').length, nExp=SCH.rows.filter(s=>s.stato_sf==='exported').length, list=schFiltered();
+  sum.innerHTML=`<span><b>${SCH.rows.length.toLocaleString('it-IT')}</b> scuole</span><span><b>${nNew}</b> nuove da esportare</span><span><b>${nExp}</b> esportate</span>`+(list.length!==SCH.rows.length?`<span>${list.length.toLocaleString('it-IT')} con questi filtri</span>`:"");
+  const be=document.getElementById("btnSchSf"); be.textContent="Esporta nuove per Salesforce"+(nNew?" ("+nNew+")":""); be.disabled=!nNew||SCH.noNew;
+  const shown=list.slice(0,SCH.show);
+  const note=SCH.noNew?`<div class="note-box" style="margin:10px 14px">Per distinguere le scuole nuove e poterle esportare serve aggiornare il database (supabase_migration_field_nuove_scuole.sql): per ora vedi solo l'elenco.</div>`:"";
+  box.innerHTML=note+(shown.length?`<div class="rep-scroll"><table class="rep-t sch-t"><thead><tr><th scope="col" class="l">Scuola</th><th scope="col" class="l">Città</th><th scope="col">Prov.</th><th scope="col" class="l">Regione</th><th scope="col" class="l">Tipo</th><th scope="col" class="l">Stato</th><th scope="col" class="l">Inserita da</th><th scope="col" class="l">Il</th></tr></thead><tbody>`
+    +shown.map(s=>`<tr><th scope="row" class="l" style="white-space:normal">${esc(s.nome)}</th><td class="l">${esc(s.citta||"")}</td><td>${esc(s.provincia||"")}</td><td class="l">${esc(s.regione||"")}</td><td class="l">${esc(s.tipo||"")}</td><td class="l"><span class="schb ${esc(s.stato_sf||'sf')}">${esc(schStatoLabel(s.stato_sf))}</span></td><td class="l">${esc(s.created_by?personName(s.created_by):"")}</td><td class="l">${s.created_at?esc(fmtD(String(s.created_at).slice(0,10))):""}</td></tr>`).join("")
+    +`</tbody></table></div>`+(list.length>shown.length?`<div style="padding:10px 14px"><button type="button" class="btn ghost" id="btnSchMore">Mostra altre ${Math.min(100,list.length-shown.length)} (${(list.length-shown.length).toLocaleString('it-IT')} restanti)</button></div>`:"")
+    :`<div class="empty"><b>Nessuna scuola con questi filtri</b>Cambia la ricerca o azzera i filtri.</div>`);
+  const mb=box.querySelector&&box.querySelector("#btnSchMore"); if(mb) mb.onclick=()=>{ SCH.show+=100; renderScuole(); };
+}
+// regioni di Salesforce: «CORE_PKL_» + nome (confermato per Lombardia: «CORE_PKL_Lombardia»); le regioni con piu' parole vanno confermate prima dell'import
+const SF_REGIONI={};   // eventuali valori esatti: {"EMILIA ROMAGNA":"CORE_PKL_…"}
+const SF_REGIONI_DA_VERIFICARE=new Set(["EMILIA ROMAGNA","FRIULI VENEZIA GIULIA","TRENTINO ALTO ADIGE","VALLE D AOSTA"]);
+function sfRegion(r){ const k=schKey(r); return {v:SF_REGIONI[k]||("CORE_PKL_"+String(r||"").trim().replace(/[^A-Za-z0-9]+/g,"_").replace(/^_+|_+$/g,"")),verify:!SF_REGIONI[k]&&SF_REGIONI_DA_VERIFICARE.has(k)}; }
+const SF_HEAD=["Name","IT_DiplomaCity__c","IT_DiplomaProvince__c","IT_DiplomaRegion__c","IT_DiplomaCountry__c","IT_Type__c"];
+function sfCell(v){ const s=String(v==null?"":v); return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; }
+// righe nel formato per l'import in Salesforce (oggetto School): campi API, valori delle picklist
+function sfRows(list){ return list.map(s=>[String(s.nome||"").trim(),String(s.citta||"").trim().toUpperCase(),String(s.provincia||"").trim().toUpperCase(),sfRegion(s.regione).v,"ITA",s.tipo||"High School"]); }
+function sfCsv(list){ return [SF_HEAD].concat(sfRows(list)).map(r=>r.map(sfCell).join(",")).join("\r\n")+"\r\n"; }
+async function schExportSf(){
+  const list=SCH.rows.filter(s=>s.stato_sf==='new'); if(!list.length){ toast("Non ci sono scuole nuove da esportare."); return; }
+  if(offlineNow()){ toast("Serve la connessione per esportare: lo stato delle scuole va aggiornato.",'err'); return; }
+  const verify=[...new Set(list.map(s=>sfRegion(s.regione)).filter(x=>x.verify).map(x=>x.v))], lunghe=list.filter(s=>String(s.nome||"").length>80).length;
+  if(!await showConfirm("Esportare "+list.length+(list.length===1?" scuola nuova":" scuole nuove")+" per Salesforce?","Scarico il file CSV con i campi API di Salesforce e segno queste scuole come «exported»: da quel momento non sono più «nuove».\nImportale in Salesforce (oggetto School) con Data Import Wizard o Data Loader."+(verify.length?"\n\nControlla i valori della picklist Regione prima dell'import: "+verify.join(", ")+".":"")+(lunghe?"\n\nAttenzione: "+lunghe+" nomi superano gli 80 caratteri.":""),"Scarica ed esporta","Indietro")) return;
+  const bytes=new TextEncoder().encode(sfCsv(list));
+  if(!downloadBytes("salesforce-nuove-scuole-"+todayISO()+".csv",bytes,"text/csv;charset=utf-8")) return;
+  try{
+    const r=await sb.rpc('bdg_field_schools_mark_exported',{p_ids:list.map(s=>s.id)});
+    if(r.error){ cloudSetDot('err'); toast("File scaricato, ma non sono riuscito a segnare le scuole come esportate: "+(isDenied(r.error)?DENY_MSG:errText(r.error)),'err'); return; }
+    const ids=new Set(list.map(s=>s.id)); SCH.rows.forEach(s=>{ if(ids.has(s.id)&&s.stato_sf==='new'){ s.stato_sf='exported'; s.exported_at=new Date().toISOString(); } });
+    flashSynced(); renderScuole(); toast(list.length+(list.length===1?" scuola esportata":" scuole esportate")+" per Salesforce"); sfx('ok');
+  }catch(e){ console.error(e); toast("File scaricato, ma lo stato delle scuole non è stato aggiornato: "+errText(e),'err'); }
+}
+function xlsSchoolRows(list){
+  return [["Scuola","Città","Provincia","Regione","Tipo","Stato","Inserita da","Il","Esportata il"]].concat(list.map(s=>[s.nome||"",s.citta||"",s.provincia||"",s.regione||"",s.tipo||"",schStatoLabel(s.stato_sf),s.created_by?personName(s.created_by):"",s.created_at?{d:String(s.created_at).slice(0,10)}:"",s.exported_at?{d:String(s.exported_at).slice(0,10)}:""]));
+}
+
 /* ---- selettore persona: tipo + ricerca per nome e cognome + «+ Nuova persona» ----
    Stesso schema e stessa accessibilita' della ricerca delle scuole (combobox + listbox, frecce, Invio, Esc, aria-live per i messaggi); l'elenco e' in memoria
    (anagrafica gia' caricata), quindi la ricerca e' immediata. Tre usi: «Chi ha svolto l'attivita'» (key esec), docente del workshop (doc), chi ha coperto una fiera (fv).
@@ -3201,7 +3430,7 @@ async function deleteActivity(id){
    bdg_field_fair_areas, sempre con la connessione (niente coda offline: un calendario condiviso non deve divergere).
    Le fiere non si cancellano: si annullano (stato «annullata»). La sicurezza è nella RLS: qui i controlli sono di cortesia. */
 // la scheda aperta si ricorda per questa finestra (sessionStorage): un refresh della pagina torna dove eri (showTab corregge una scheda non permessa)
-const TAB_KEY="naba_field_tab", TAB_NOMI=["attivita","fuori","report","calendario","gestione","obiettivi","import"];
+const TAB_KEY="naba_field_tab", TAB_NOMI=["attivita","fuori","report","calendario","gestione","scuole","obiettivi","import"];
 let TAB_ACTIVE=(function(){ try{ const t=sessionStorage.getItem(TAB_KEY); return TAB_NOMI.includes(t)?t:"attivita"; }catch(e){ return "attivita"; } })();
 // mie = «Solo la mia area» (tasto a due stati): per l'orientatore tiene solo le fiere delle aree in cui e' assegnato adesso; ricordato sul dispositivo, per persona
 function calDefaults(){ return {q:"",regione:"",area:"",stato:"",periodo:"prossime",mie:false}; }
@@ -3264,7 +3493,7 @@ function filterFairs(list,F,today){
   }).sort((a,b)=>String(a.start_date||"").localeCompare(String(b.start_date||""))||String(a.nome).localeCompare(String(b.nome),'it'));
 }
 function showTab(name){
-  if((name==="gestione"||name==="import"||name==="obiettivi")&&!(isManager()&&!CURRENT.unverified)) name="attivita";
+  if((name==="gestione"||name==="scuole"||name==="import"||name==="obiettivi")&&!(isManager()&&!CURRENT.unverified)) name="attivita";
   if(name==="fuori"&&!fuoriTabOn()) name="attivita";
   TAB_ACTIVE=name; try{ sessionStorage.setItem(TAB_KEY,name); }catch(e){}
   document.querySelectorAll('nav.tabs button[data-tab]').forEach(b=>{ const on=b.dataset.tab===name; b.classList.toggle('on',on); if(on) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
@@ -3274,7 +3503,7 @@ function showTab(name){
 }
 function renderFairs(){
   if(!fieldTabVisible()) return;
-  if(TAB_ACTIVE==="calendario") renderCalendar(); else if(TAB_ACTIVE==="gestione") renderGestione(); else if(TAB_ACTIVE==="fuori") renderFuori(); else if(TAB_ACTIVE==="report") renderReport(); else if(TAB_ACTIVE==="import") renderImport(true); else if(TAB_ACTIVE==="obiettivi") renderObiettivi();
+  if(TAB_ACTIVE==="calendario") renderCalendar(); else if(TAB_ACTIVE==="gestione") renderGestione(); else if(TAB_ACTIVE==="scuole") renderScuole(); else if(TAB_ACTIVE==="fuori") renderFuori(); else if(TAB_ACTIVE==="report") renderReport(); else if(TAB_ACTIVE==="import") renderImport(true); else if(TAB_ACTIVE==="obiettivi") renderObiettivi();
 }
 function fairsLoading(box,sum){
   if(LOAD.state==='loading'&&!(STATE.fairs||[]).length){ box.setAttribute("aria-busy","true"); box.innerHTML=`<div class="skel"></div><div class="skel"></div><div class="skel"></div><span class="sr-only">Caricamento delle fiere…</span>`; sum.textContent=""; return true; }
@@ -5627,9 +5856,23 @@ function wire(){
   document.getElementById("aScuola").addEventListener("focus",()=>{ if(MODAL&&schoolCityFilter()&&!(MODAL.schoolId!=null)) runSchoolSearch(); });
   document.getElementById("aCitta").addEventListener("input",()=>{ if(MODAL) MODAL.anywhere=false; });
   document.getElementById("aScuola").addEventListener("blur",()=>setTimeout(closeAc,150));
+  // nuove scuole: dalla Nuova attivita' e scheda «Scuole»
+  document.getElementById("aNewSchool").onclick=openSchoolModal;
+  document.getElementById("nsClose").onclick=closeSchoolModal; document.getElementById("nsCancel").onclick=closeSchoolModal;
+  document.getElementById("nsSave").onclick=()=>nsSave(false);
+  document.getElementById("nsRegione").addEventListener("change",nsFillProvinces);
+  ["nsNome","nsCitta"].forEach(id=>document.getElementById(id).addEventListener("input",nsPreview));
+  document.getElementById("schoolOverlay").addEventListener("mousedown",e=>{ if(e.target.id==="schoolOverlay") closeSchoolModal(); });
+  document.getElementById("schQ").addEventListener("input",()=>{ SCH.f.q=document.getElementById("schQ").value; SCH.show=100; renderScuole(); });
+  document.getElementById("schStato").addEventListener("change",()=>{ SCH.f.stato=document.getElementById("schStato").value; SCH.show=100; renderScuole(); });
+  document.getElementById("schRegione").addEventListener("change",()=>{ SCH.f.regione=document.getElementById("schRegione").value; SCH.show=100; renderScuole(); });
+  document.getElementById("btnSchRefresh").onclick=()=>schLoad(true);
+  document.getElementById("btnSchSf").onclick=schExportSf;
+  document.getElementById("xlsSch").onclick=()=>xlsExport("field-scuole",[{name:"Scuole",title:"Scuole",note:"",mode:"table",rows:xlsSchoolRows(schFiltered())}]);
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape"){
       if(document.getElementById("confirmOverlay").classList.contains("on")){ document.getElementById("confirmCancel").click(); return; }
+      if(document.getElementById("schoolOverlay").classList.contains("on")){ closeSchoolModal(); return; }
       if(document.getElementById("personOverlay").classList.contains("on")){ tryClosePersonModal(); return; }
       if(document.getElementById("fairOverlay").classList.contains("on")){ tryCloseFairModal(); return; }
       if(document.getElementById("fairViewOverlay").classList.contains("on")){ closeFairView(); return; }
@@ -5637,7 +5880,7 @@ function wire(){
       if(document.getElementById("actOverlay").classList.contains("on")) tryCloseActModal();
     }
     if(e.key==="Tab"){
-      const ov=["confirmOverlay","personOverlay","fairOverlay","fairViewOverlay","wsViewOverlay","actOverlay"].map($).find(o=>o.classList.contains("on")); if(!ov) return;
+      const ov=["confirmOverlay","schoolOverlay","personOverlay","fairOverlay","fairViewOverlay","wsViewOverlay","actOverlay"].map($).find(o=>o.classList.contains("on")); if(!ov) return;
       const f=[...ov.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(x=>x.offsetParent!==null||x===document.activeElement);
       if(!f.length) return;
       const first=f[0], last=f[f.length-1];
