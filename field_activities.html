@@ -1433,7 +1433,7 @@ const TAX_DEFAULT={
   tipo:[["ORIENTAMENTI","Orientamento"],["ORIENTAMENTO_DOCENTE","Orientamento con docente"],["SCUOLA_FIERA","Scuola Fiera"],["WORKSHOP","Workshop"],["ITALIA_ORIENTA","Italia orienta"],["FIERA","Fiera"]],
   workshop_modalita:[["SCUOLA","Workshop a Scuola"],["VIRTUALE","Workshop Virtuale"],["CAMPUS","Workshop in Campus"],["MISTO","Misto"]],
   sede:[["MILANO","Milano"],["ROMA","Roma"]],
-  corso:[["FASHION","Fashion"],["GRAFICA","Grafica"],["DESIGN","Design"],["AV","AV"],["CINEMA_ANIMAZIONE","Cinema/Animazione"],["COMICS","Comics"],["CREATIVE_TECH","Creative Tech"],["SCENOGRAFIA","Scenografia"]],
+  corso:[["FASHION","Fashion"],["GRAFICA","Grafica"],["DESIGN","Design"],["AV","AV"],["CINEMA_ANIMAZIONE","Cinema/Animazione"],["COMICS","Comics"],["CREATIVE_TECH","Creative Tech"],["SCENOGRAFIA","Scenografia"],["MKTG_MANAGEMENT","MKTG Management per l'Impresa Creativa"]],
   classe:[["3","3"],["4","4"],["5","5"],["4-5","4-5"]]
 };
 const DENY_MSG="Operazione non consentita dal tuo ruolo";
@@ -1499,7 +1499,22 @@ function roleForEmail(email){
 function computeIdentity(){
   const email=cloudUser();
   if(!email) return {role:'guest',email:null};
-  return {role:roleForEmail(email)||'none',email:String(email).toLowerCase()};
+  const id={role:roleForEmail(email)||'none',email:String(email).toLowerCase()};
+  // «Accedi come» (solo admin, scelto dal Portale): Field mostra cio' che vedrebbe l'utente scelto (ruolo, e-mail, schede, attivita'), ma in SOLA LETTURA:
+  // le scritture sono bloccate (vedi simGuard) perche' i dati sono letti e scritti con l'accesso dell'admin.
+  if(id.role==='admin'){
+    try{ const s=JSON.parse(sessionStorage.getItem('naba_sim')||'null'); if(s&&s.email&&s.role) return {role:s.role,email:String(s.email).toLowerCase(),simulated:true,realEmail:id.email}; }catch(e){}
+  }
+  return id;
+}
+// durante la simulazione nessuna scrittura parte verso il database (insert, update, upsert, delete e funzioni rpc): la risposta e' un errore leggibile
+function simBlocked(){ const r={data:null,error:{code:'SIM',message:"Simulazione «Accedi come»: sola lettura, nessun dato viene scritto."}}; const p=new Proxy(function(){},{get:(_,k)=>k==='then'?(res,rej)=>Promise.resolve(r).then(res,rej):()=>p,apply:()=>p}); return p; }
+function simGuard(client){
+  if(!client||client.__simGuard) return client; client.__simGuard=true;
+  const from=client.from.bind(client), rpc=client.rpc?client.rpc.bind(client):null;
+  client.from=t=>{ const b=from(t); if(!CURRENT.simulated) return b; ["insert","update","upsert","delete"].forEach(m=>{ if(typeof b[m]==="function") b[m]=()=>simBlocked(); }); return b; };
+  if(rpc) client.rpc=(...a)=>CURRENT.simulated?simBlocked():rpc(...a);
+  return client;
 }
 // ruolo principale + eventuali "tag" extra (bdg_app_users.extra_roles), come nelle altre app
 // «Accedi come» (solo admin): simula la VISTA di un altro utente, cioe' quali schede vede. I dati e i permessi restano quelli dell'admin.
@@ -1894,7 +1909,7 @@ async function cloudInit(){
   const cfg=cloudCfg();
   if(!cfg||!window.supabase){ cloudSetDot('off'); cloudChecked=true; dataReady=true; gate(); return; }
   try{
-    sb=window.supabase.createClient(cfg.url,cfg.anonKey);
+    sb=simGuard(window.supabase.createClient(cfg.url,cfg.anonKey));
     const {data}=await sb.auth.getSession();
     cloudSession=(data&&data.session)||null; cloudChecked=true;
     if(cloudSession){ cloudSetDot('on'); await cloudPullAll(true); }
@@ -2068,6 +2083,7 @@ function applyRole(){
   const main=document.querySelector('main'); if(main) main.style.display=vis?'':'none';
   const banner=document.getElementById("roleBanner");
   if(CURRENT.role==='guest'){ banner.style.display='none'; }
+  else if(CURRENT.simulated){ banner.style.display='block'; banner.className='role-banner warn'; banner.innerHTML=`Simulazione «Accedi come»: stai vedendo Field Activities come <b>${esc(CURRENT.email||'')}</b> (${esc(CURRENT.role)}). Sola lettura: non viene scritto nessun dato.`; }
   else if(CURRENT.unverified){ banner.style.display='block'; banner.className='role-banner err'; banner.textContent="Non riesco a verificare il tuo accesso perché non c'è connessione. Riprova tra poco."; }
   else if(CURRENT.role==='none'){ banner.style.display='block'; banner.className='role-banner err'; banner.innerHTML=`L'utente <b>${esc(CURRENT.email||'')}</b> non ha un accesso valido (ruolo non previsto o utente disattivato). Contatta l'amministratore.`; }
   else if(!vis){ banner.style.display='block'; banner.className='role-banner err'; banner.innerHTML=`Il tuo ruolo (<b>${esc(CURRENT.role)}</b>) non ha ancora nessuna sezione disponibile in Field Activities.`; }
@@ -5675,8 +5691,8 @@ function mapAreaTableHtml(aggProv,camp){
   return `<div class="mtl">Aree di competenza (province che segue una persona/team)</div><div class="mtab-w mtab-areas"><table class="mtab" aria-label="Aree di competenza: conteggi dei target"><thead><tr><th scope="col" class="l">Area</th><th scope="col">Target</th><th scope="col">Svolte</th><th scope="col">Fissate</th>${mgr?`<th scope="col">Obiettivo</th><th scope="col">Raggiunto</th>`:""}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 // obiettivi della campagna (come nel riepilogo campagna, solo per admin e responsabili): per regione e per area; sv = scuole svolte, fs = svolte + fissate
-function mapCampData(vista){
-  if(!isManager()) return null;
+function mapCampData(vista,tutti){
+  if(!tutti&&!isManager()) return null;   // il riepilogo con percentuali resta per admin e responsabili; i target numerici li vedono tutti (tutti=true)
   vista=vista||mapVista();
   const fy=campaignFy(), camp=campRows(), reg=new Map(), areas=new Map(), ents=countTargets(camp);
   // due tabelle separate: «orientamenti» (obiettivo orientamenti; svolte e fissate = scuole degli orientamenti) e «workshop» (obiettivo workshop; svolte e fissate = workshop)
@@ -5718,29 +5734,30 @@ const MAP_LEVEL_NOUN={reg:"Regione",prov:"Provincia",city:"Città",school:"Scuol
 function mapEntsFor(ents,tipi,stato){ return (ents||[]).filter(a=>a.stato!=='annullata'&&(!tipi||tipi.has(a.tipo||""))&&(!stato||a.stato===stato)); }
 // tabella dell'Italia con la stessa struttura del riepilogo campagna: la regione in grassetto e, se ha piu' aree, le sue aree in corsivo; colonna EC con le iniziali
 function mapRegTableHtml(entsV,agg,camp){
-  const S=campaignStructure(), today=todayISO(), vt=MAP_VISTE[mapVista()], mgr=!!camp;
+  const S=campaignStructure(), today=todayISO(), mgr=isManager(), oc=camp||mapCampData(undefined,true);   // oc: i target (numeri dell'obiettivo) per tutti i ruoli, senza percentuali
   const byArea=new Map(); entsV.forEach(e=>{ const a=entAreas(e)[0]; if(a==null) return; const c=byArea.get(a)||{n:0,sv:0,fi:0}; c.n++; if(e.stato==='svolta') c.sv++; else if(e.stato==='fissata') c.fi++; byArea.set(a,c); });
   const seen=new Set(), rows=[];
   S.regions.forEach(r=>{
-    const k=geoKey(r.name), e=agg.map.get(k), c=mgr?camp.reg.get(k):null, multi=r.areas.length>1; seen.add(k);
-    const row={k,label:r.name,ec:multi?[]:goUnique(currentEc(r.areas[0]&&r.areas[0].id,today)),n:e?e.n:0,sv:e?(e.s.svolta||0):0,fi:e?(e.s.fissata||0):0,obj:c?c.obj:null,pct:c?pctOf(c.sv,c.obj):null,pct2:c?pctOf(c.fs,c.obj):null,areas:[]};
-    if(multi) row.areas=r.areas.map(a=>{ const x=byArea.get(String(a.id))||{n:0,sv:0,fi:0}, d=mgr?camp.areas.get(String(a.id)):null; return {id:String(a.id),label:a.nome,ec:goUnique(currentEc(a.id,today)),n:x.n,sv:x.sv,fi:x.fi,obj:d?d.obj:null,pct:d?pctOf(d.sv,d.obj):null,pct2:d?pctOf(d.fs,d.obj):null}; });
+    const k=geoKey(r.name), e=agg.map.get(k), c=oc?oc.reg.get(k):null, multi=r.areas.length>1; seen.add(k);
+    const row={k,label:r.name,ec:multi?[]:goUnique(currentEc(r.areas[0]&&r.areas[0].id,today)),n:e?e.n:0,sv:e?(e.s.svolta||0):0,fi:e?(e.s.fissata||0):0,obj:c?c.obj:null,areas:[]};
+    if(multi) row.areas=r.areas.map(a=>{ const x=byArea.get(String(a.id))||{n:0,sv:0,fi:0}, d=oc?oc.areas.get(String(a.id)):null; return {id:String(a.id),label:a.nome,ec:goUnique(currentEc(a.id,today)),n:x.n,sv:x.sv,fi:x.fi,obj:d?d.obj:null}; });
     rows.push(row);
   });
-  agg.map.forEach((e,k)=>{ if(!seen.has(k)) rows.push({k,label:e.label,ec:[],n:e.n,sv:e.s.svolta||0,fi:e.s.fissata||0,obj:null,pct:null,pct2:null,areas:[]}); });   // regioni fuori elenco (o senza area): non si perdono
-  const sk=["label","obj","sv","fi","pct","n"].includes(MAP.sort.k)?MAP.sort.k:"n", dir=MAP.sort.d==="asc"?1:-1;
+  agg.map.forEach((e,k)=>{ if(!seen.has(k)) rows.push({k,label:e.label,ec:[],n:e.n,sv:e.s.svolta||0,fi:e.s.fissata||0,obj:null,areas:[]}); });   // regioni fuori elenco (o senza area): non si perdono
+  const sk=["label","obj","n","sv","fi"].includes(MAP.sort.k)?MAP.sort.k:"n", dir=MAP.sort.d==="asc"?1:-1;
   const cmp=(a,b)=>{ const x=a[sk], y=b[sk], xn=x==null||x==="", yn=y==null||y===""; if(xn||yn) return xn&&yn?a.label.localeCompare(b.label,'it'):(xn?1:-1); const c=typeof x==="number"?x-y:String(x).localeCompare(String(y),'it'); return c?c*dir:a.label.localeCompare(b.label,'it'); };
   const shown=rows.filter(r=>mgr||r.n>0).sort(cmp); shown.forEach(r=>{ r.areas=r.areas.filter(a=>mgr||a.n>0).sort(cmp); });
   const ecs=l=>`<td class="ec">${l.map(ecBadge).join("")}</td>`;
-  const cols=[["label","Regione"],[null,"EC"]].concat(mgr?[["obj",vt.obj]]:[["n","Svolte + fissate"]]).concat([["sv","Svolte"],["fi","Fissate"]],mgr?[["pct","Raggiunto"]]:[]);
+  const cols=[["label","Regione"],[null,"EC"],["obj","Target"],["n","Svolte + fissate"],["sv","Svolte"],["fi","Fissate"]];
   const head=cols.map(([k,l])=>{ if(!k) return `<th scope="col">${esc(l)}</th>`; const on=MAP.sort.k===k; return `<th scope="col" class="${k==="label"?"l":""}${on?" on":""}" aria-sort="${on?(MAP.sort.d==="asc"?"ascending":"descending"):"none"}"><button type="button" data-msort="${k}" title="Ordina per ${esc(l)}">${esc(l)}<i>${on?(MAP.sort.d==="asc"?"▲":"▼"):""}</i></button></th>`; }).join("");
-  const nums=r=>(mgr?`<td class="mn2 obj"><b>${r.obj==null?"—":r.obj}</b></td>`:`<td class="mn2"><b>${r.n}</b></td>`)+`<td class="num">${r.sv}</td><td class="num">${r.fi}</td>`+(mgr?mapPctCell(r.pct,r.pct2):"");
+  const nums=r=>`<td class="mn2 obj"><b>${r.obj==null?"—":r.obj}</b></td><td class="mn2"><b>${r.n}</b></td><td class="num">${r.sv}</td><td class="num">${r.fi}</td>`;
   const body=shown.map(r=>`<tr class="mreg${MAP.sel===r.k?" sel":""}${r.n?"":" zero"}" data-mk="${esc(r.k)}"><th scope="row" class="l"><button type="button" class="mdrill" data-mdrill="${esc(r.k)}" title="Apri il dettaglio: ${esc(r.label)}">${esc(r.label)}</button></th>${ecs(r.ec)}${nums(r)}</tr>`
     +r.areas.map(a=>`<tr class="mare${a.n?"":" zero"}"><th scope="row" class="l"><button type="button" class="mdrill mzar" data-mzarea="${esc(a.id)}" title="Ingrandisci su ${esc(a.label)}">${esc(a.label)}</button></th>${ecs(a.ec)}${nums(a)}</tr>`).join("")).join("");
-  const tot=mgr?camp.reg.get("__tot"):null;
-  const foot=`<tr class="tot"><th scope="row" class="l" colspan="2">Totale</th>${mgr?`<td class="mn2 obj"><b>${tot&&tot.obj!=null?tot.obj:"—"}</b></td>`:`<td class="mn2"><b>${agg.tot}</b></td>`}<td class="num">${agg.sv}</td><td class="num">${agg.fi}</td>${mgr?mapPctCell(tot?pctOf(tot.sv,tot.obj):null,tot?pctOf(tot.fs,tot.obj):null):""}</tr>`;
-  return `<div class="mtab-w"><table class="mtab mtab-reg" aria-label="Regioni e aree: conteggi dei target"><thead><tr>${head}</tr></thead><tbody>${body||`<tr><td colspan="${cols.length}" class="hint">Nessun elemento con questa selezione.</td></tr>`}</tbody><tfoot>${foot}</tfoot></table></div>`;
-}function mapTableHtml(agg,lv,camp,entsV){
+  const tot=oc?oc.reg.get("__tot"):null;
+  const foot=`<tr class="tot"><th scope="row" class="l" colspan="2">Totale</th><td class="mn2 obj"><b>${tot&&tot.obj!=null?tot.obj:"—"}</b></td><td class="mn2"><b>${agg.tot}</b></td><td class="num">${agg.sv}</td><td class="num">${agg.fi}</td></tr>`;
+  return `<div class="mtab-w"><table class="mtab mtab-reg" aria-label="Regioni e aree: target e conteggi"><thead><tr>${head}</tr></thead><tbody>${body||`<tr><td colspan="${cols.length}" class="hint" style="text-align:center">Nessun elemento con questa selezione.</td></tr>`}</tbody><tfoot>${foot}</tfoot></table></div>`;
+}
+function mapTableHtml(agg,lv,camp,entsV){
   let rows=mapTableRows(agg,lv,camp); if(lv==="prov") rows=rows.filter(r=>r.n>0||r.k===MAP.sel);
   rows=mapSortRows(rows); const mx=Math.max(1,...rows.map(r=>r.n)), mgr=!!camp&&(lv==="reg"||lv==="prov");
   // per admin e responsabili la colonna «Target» di una regione e' il target indicato (obiettivo della campagna); quello che c'e' (svolte + fissate) e' nelle colonne accanto
@@ -5760,7 +5777,7 @@ function mapRegTableHtml(entsV,agg,camp){
     :`<tr class="tot"><th scope="row" class="l" colspan="${span}">Totale</th>${tgtObj?`<td class="mn2 obj"><b>${tot&&tot.obj!=null?tot.obj:"—"}</b></td>`:`<td class="mn2"><b>${agg.tot}</b></td>`}<td class="num">${agg.sv}</td><td class="num">${agg.fi}</td>${mgr?(lv==="reg"?mapPctCell(tot?pctOf(tot.sv,tot.obj):null,tot?pctOf(tot.fs,tot.obj):null):`<td></td>`):""}</tr>`;
   const main=(lv==="reg"&&entsV)?mapRegTableHtml(entsV,agg,camp):`<div class="mtab-w"><table class="mtab" aria-label="${esc(MAP_LEVEL_NOUN[lv])}: conteggi dei target"><thead><tr>${head}</tr></thead><tbody>${body||`<tr><td colspan="${cols.length}" class="hint">Nessun elemento con questa selezione.</td></tr>`}</tbody><tfoot>${foot}</tfoot></table></div>`;
   return main
-    +(mgr?`<div class="hint">«${esc(vistaTxt.obj)}» e «Raggiunto» sono quelli della campagna ${esc(fyLabel(camp.fy))}: ${mapVista()==="ws"?"workshop svolti":"scuole degli orientamenti svolte"} sull'obiettivo, con anche i fissati; indipendenti dal filtro stato della mappa.${lv==="prov"?" Per le province l'obiettivo è quello dell'area a cui appartengono.":""}</div>`:"");
+    +(mgr&&lv!=="reg"?`<div class="hint">«${esc(vistaTxt.obj)}» e «Raggiunto» sono quelli della campagna ${esc(fyLabel(camp.fy))}: ${mapVista()==="ws"?"workshop svolti":"scuole degli orientamenti svolte"} sull'obiettivo, con anche i fissati; indipendenti dal filtro stato della mappa.${lv==="prov"?" Per le province l'obiettivo è quello dell'area a cui appartengono.":""}</div>`:"");
 }
 function mapDetailHtml(e,label,canDrill){
   if(!e) return `<div class="mdet"><div class="mdh"><b>${esc(label)}</b></div><div class="hint" style="text-align:center">Nessun elemento con questa selezione.</div></div>`;
