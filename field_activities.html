@@ -2864,7 +2864,7 @@ function nsShowSimilar(found){
    compilano citta', provincia e regione. Serve una chiave API del browser (GOOGLE_PLACES_KEY, limitata al sito e alla sola Places API); senza chiave il campo
    resta un normale campo di testo. Si inviano a Google solo le lettere della citta' con il nome della provincia e della regione. Admin e responsabile vedono sotto
    il campo se Google risponde e, se non lo fa, perche'. -- */
-let GOOGLE_PLACES_KEY="";
+let GOOGLE_PLACES_KEY="AIzaSyCRGo0ahsdxr3yEefVukpQai3lEAgiGIZ8";   // chiave del browser: limitata a Places API (New) e al sito (referrer) dalla Google Cloud Console
 function gpEnabled(){ return !!GOOGLE_PLACES_KEY&&typeof fetch==="function"; }
 function gpToken(){ try{ if(typeof crypto!=="undefined"&&crypto.randomUUID) return crypto.randomUUID(); }catch(e){} return "s"+Math.random().toString(36).slice(2)+Date.now().toString(36); }
 let _gpT=null, _gpSeq=0, _gpItems=[], GP={msg:"",ok:null};
@@ -2898,7 +2898,7 @@ async function gpFetch(url,opts){
   return r.json();
 }
 async function gpSuggest(input){
-  const cx=gpContext(), q=cx.label?input+", "+cx.label:input;   // «mena, Como, Lombardia»: il testo cerca nella provincia e nella regione scelte
+  const cx=gpContext(), q=cx.label?cx.label+", "+input:input;   // «Como, Lombardia, mena»: prima il contesto (provincia e regione scelte), poi le lettere digitate (cosi' Google risponde gia' dalla prima lettera)
   const j=await gpFetch("https://places.googleapis.com/v1/places:autocomplete",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":GOOGLE_PLACES_KEY},body:JSON.stringify({input:q,includedPrimaryTypes:["locality"],includedRegionCodes:["it"],languageCode:"it",sessionToken:NS&&NS.token})});
   const all=(j.suggestions||[]).map(s=>s.placePrediction).filter(Boolean).map(p=>({id:p.placeId,main:(p.structuredFormat&&p.structuredFormat.mainText&&p.structuredFormat.mainText.text)||(p.text&&p.text.text)||"",sub:(p.structuredFormat&&p.structuredFormat.secondaryText&&p.structuredFormat.secondaryText.text)||""}));
   // restano quelle della provincia scelta (sigla o nome nel testo secondario); se Google le descrive in modo diverso e il filtro le toglie tutte, si mostrano comunque
