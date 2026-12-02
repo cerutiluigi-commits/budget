@@ -1195,7 +1195,7 @@ main.wide{max-width:1560px}
         <div class="grid4">
           <div class="field"><label for="wsModalita">Modalità</label><select id="wsModalita"></select></div>
           <div class="field"><label for="wsSede">Sede</label><select id="wsSede"></select></div>
-          <div class="field"><label for="wsCorso">Corso</label><select id="wsCorso"></select></div>
+          <div class="field"><label id="wsCorsoL">Corso (anche più di uno)</label><div class="msel" id="wsCorso" data-ph="—" aria-labelledby="wsCorsoL"></div></div>
           <div class="field" id="fl-wsOre"><label for="wsOre">Ore di lezione</label><input id="wsOre" inputmode="decimal" autocomplete="off" placeholder="es. 2 oppure 1,5"></div>
           <div class="field span2" id="fl-wsDocente"><label for="wsDocente">Docente</label><input id="wsDocente" autocomplete="off" placeholder="Nome, testo libero"></div>
           <div class="field span2" id="fl-wsDoc" style="display:none"><label for="wsDoc" id="wsDocLbl">Docente</label>
@@ -1565,6 +1565,7 @@ function taxList(kind){
 }
 function taxLabel(kind,code){
   if(code==null||code==="") return "";
+  if(kind==='corso'&&String(code).includes("|")) return String(code).split("|").filter(Boolean).map(c=>taxLabel('corso',c)).join(", ");   // piu' corsi nello stesso workshop
   const t=(STATE.taxonomies||[]).find(x=>x.kind===kind&&String(x.code)===String(code));
   if(t) return t.label||String(code);
   const d=(TAX_DEFAULT[kind]||[]).find(x=>x[0]===String(code));
@@ -2143,7 +2144,8 @@ function msInit(id,onChange){
   document.addEventListener("click",e=>{ if(!pop.hidden&&!el.contains(e.target)) setOpen(false); });
   msDraw(id);
 }
-function msPick(id,vals){ const m=MS[id]; if(!m) return; m.sel=new Set(selArr(vals).filter(v=>m.opts.some(o=>o.v===v))); msDraw(id); onFilterChange({target:{id}}); }   // scelta da programma (anche per i test)
+function msSetSel(id,vals){ const m=MS[id]; if(!m) return; m.sel=new Set(selArr(vals).filter(v=>m.opts.some(o=>o.v===v))); msDraw(id); }
+function msPick(id,vals){ if(!MS[id]) return; msSetSel(id,vals); onFilterChange({target:{id}}); }   // scelta da programma (anche per i test)
 function msFill(id,opts,F,key){ msSet(id,opts,F[key]); F[key]=msValues(id); }   // le scelte non piu' disponibili (altro anno, altra regione) cadono da sole
 function fillFilterOptions(){
   const F=STATE.filters, rows=visibleActivities();
@@ -2466,8 +2468,17 @@ function showMsg(msg,fieldId){
   if(fieldId){ const f=$("fl-"+fieldId)||($(fieldId)&&$(fieldId).closest&&$(fieldId).closest(".field")); if(f) f.classList.add("bad"); const el=$(fieldId); if(el&&el.focus) el.focus(); }
   else if(msg&&m.focus) m.focus();
 }
+/* ---- Corso del workshop a scelta multipla: si salvano i codici scelti separati da «|» (es. FASHION|DESIGN); un solo corso resta come prima ----
+   Un corso fuori elenco (dato vecchio o importato) resta tra le voci e si puo' togliere. */
+function corsoTokens(v){ return String(v==null?"":v).split("|").map(x=>x.trim()).filter(Boolean); }
+function corsoValue(){ return msValues("wsCorso").join("|"); }
+function corsoSet(v){
+  const tk=corsoTokens(v), list=taxList('corso').map(([c,l])=>({v:String(c),l:String(l)})), have=new Set(list.map(o=>o.v));
+  tk.forEach(c=>{ if(!have.has(c)){ list.push({v:c,l:taxLabel('corso',c)}); have.add(c); } });
+  msSet("wsCorso",list,tk);
+}
 function wsFieldsEmpty(){
-  return ["wsModalita","wsSede","wsCorso","wsTema","wsNote","wsOre"].every(id=>String($(id).value||"").trim()==="")&&docenteText()==="";
+  return ["wsModalita","wsSede","wsTema","wsNote","wsOre"].every(id=>String($(id).value||"").trim()==="")&&corsoValue()===""&&docenteText()==="";
 }
 function wsRowDataEmpty(w){ return !w||[w.modalita,w.sede,w.corso,w.docente_nome,w.tema,w.note,w.ore_lezione].every(v=>v==null||String(v).trim()===""); }
 // il blocco Workshop si vede per il tipo Workshop, oppure se l'attività ha già dati workshop (mai persi cambiando tipo)
@@ -2580,7 +2591,7 @@ function fillModalOptions(a,w){
   const ww=w||{};
   document.getElementById("wsModalita").innerHTML=optionsHtml(taxList('workshop_modalita'),ww.modalita,"—");
   document.getElementById("wsSede").innerHTML=optionsHtml(taxList('sede'),ww.sede,"—");
-  document.getElementById("wsCorso").innerHTML=optionsHtml(taxList('corso'),ww.corso,"—");
+  corsoSet(ww.corso);
   const areas=(STATE.areas||[]).filter(x=>x.attiva!==false).sort((x,y)=>String(x.nome).localeCompare(String(y.nome),'it')).map(x=>[String(x.id),x.nome,areaKw(x.id)]);
   document.getElementById("aArea").innerHTML=optionsHtml(areas,cur.area_id==null?"":String(cur.area_id),"—");
   document.getElementById("provList").innerHTML=(STATE.provinces||[]).slice().sort((x,y)=>String(x.provincia).localeCompare(String(y.provincia))).map(p=>`<option value="${esc(p.provincia)}">${esc(p.capoluogo||"")}${p.regione?" · "+esc(p.regione):""}</option>`).join("");
@@ -2624,7 +2635,7 @@ function openActModal(id,dupId,opts){
   document.getElementById("aCalendario").value=a&&a.calendario?a.calendario:"";
   document.getElementById("aVirtuale").checked=!!(a&&a.virtuale);
   document.getElementById("aNote").value=a&&a.note?a.note:"";
-  document.getElementById("wsModalita").value=w&&w.modalita?w.modalita:""; document.getElementById("wsSede").value=w&&w.sede?w.sede:""; document.getElementById("wsCorso").value=w&&w.corso?w.corso:"";
+  document.getElementById("wsModalita").value=w&&w.modalita?w.modalita:""; document.getElementById("wsSede").value=w&&w.sede?w.sede:""; corsoSet(w&&w.corso?w.corso:"");
   document.getElementById("wsDocente").value=w&&w.docente_nome?w.docente_nome:""; document.getElementById("wsTema").value=w&&w.tema?w.tema:""; document.getElementById("wsNote").value=w&&w.note?w.note:"";
   document.getElementById("wsOre").value=w&&w.ore_lezione!=null?String(w.ore_lezione).replace(".",","):"";
   document.getElementById("actTitle").textContent=dup?"Duplica attività":(a?"Modifica attività":"Nuova attività");
@@ -3373,7 +3384,7 @@ function readForm(){
     provincia:document.getElementById("aProv").value.trim().toUpperCase(), regione:document.getElementById("aRegione").value.trim(), area_id:document.getElementById("aArea").value,
     citta:document.getElementById("aCitta").value.trim(), scuola:document.getElementById("aScuola").value.trim()||fairNameForForm(),
     campagna:campaignKind()?document.getElementById("aCampagna").value:"", studenti:String(document.getElementById("aStudenti").value||"").trim(), calendario:document.getElementById("aCalendario").value.trim(), virtuale:!!document.getElementById("aVirtuale").checked, note:document.getElementById("aNote").value.trim(),
-    ws:{modalita:document.getElementById("wsModalita").value,sede:document.getElementById("wsSede").value,corso:document.getElementById("wsCorso").value,docente:docenteText(),tema:document.getElementById("wsTema").value.trim(),note:document.getElementById("wsNote").value.trim(),ore:String(document.getElementById("wsOre").value||"").trim()},
+    ws:{modalita:document.getElementById("wsModalita").value,sede:document.getElementById("wsSede").value,corso:corsoValue(),docente:docenteText(),tema:document.getElementById("wsTema").value.trim(),note:document.getElementById("wsNote").value.trim(),ore:String(document.getElementById("wsOre").value||"").trim()},
     esec:(MODAL&&MODAL.ppEsec)?ppSnap(PP.esec):null, doc:(MODAL&&MODAL.ppDoc)?ppSnap(PP.doc):null   // scelte dei selettori persona (solo per il controllo delle modifiche non salvate e la validazione)
   };
 }
@@ -4661,6 +4672,8 @@ function impStato(v){ const k=norm(v); if(/^svolt[aeio]$/.test(k)) return "svolt
 // valore di una tassonomia: per codice o per etichetta (senza maiuscole/accenti); "ORIENTAMENTI" e "Orientamento" sono lo stesso tipo
 // «3-4-5», «3, 4 e 5»: piu' classi insieme (ognuna presente nell'elenco) si compongono nel valore finale
 function impClassi(v){ const tk=String(v).split(/[^0-9A-Za-z]+/).filter(x=>x&&!/^(e|ed)$/i.test(x)); if(tk.length<2) return null; const ok=tk.map(x=>impTax('classe',x)); return ok.every(Boolean)?classeCompose(ok.flatMap(classeTokens)):null; }
+// piu' corsi insieme («Fashion, Design», «Fashion + Design»): ognuno deve essere nell'elenco; il valore e' l'elenco dei codici separati da «|»
+function impCorsi(v){ const tk=String(v).split(/\s*[,;|+]\s*|\s+e\s+/i).map(x=>x.trim()).filter(Boolean); if(tk.length<2) return null; const ok=tk.map(x=>impTax('corso',x)); return ok.every(Boolean)?[...new Set(ok)].join("|"):null; }
 function impTax(kind,v){
   const k=norm(v).replace(/[^a-z0-9]+/g," ").trim(); if(!k) return null;
   const list=taxList(kind);
@@ -4697,7 +4710,7 @@ function normalizeImportRow(rec,email){
   const mod=c("attW"), sede=c("sede"), corso=c("corso"), doc=c("docente"), tema=c("tema"), ore=c("ore");
   let ws=null;
   if(mod||sede||corso||doc||tema||ore){
-    const m=mod?impTax('workshop_modalita',mod):null, s=sede?impTax('sede',sede):null, co=corso?impTax('corso',corso):null;
+    const m=mod?impTax('workshop_modalita',mod):null, s=sede?impTax('sede',sede):null, co=corso?(impTax('corso',corso)||impCorsi(corso)):null;
     if(mod&&!m) warn.push("modalità del workshop non riconosciuta «"+mod+"»");
     if(sede&&!s) warn.push("sede non riconosciuta «"+sede+"»");
     if(corso&&!co) warn.push("corso non riconosciuto «"+corso+"»");
@@ -6026,7 +6039,8 @@ function wire(){
   document.getElementById("aTipo").addEventListener("change",refreshCampaignBlock);
   document.getElementById("aFiera").addEventListener("change",()=>applyFair(document.getElementById("aFiera").value));
   document.getElementById("aCampagna").addEventListener("change",()=>applyCampaign(document.getElementById("aCampagna").value));
-  ["wsModalita","wsSede","wsCorso","wsDocente","wsTema","wsNote","wsOre"].forEach(id=>{ $(id).addEventListener("input",refreshWsBlock); $(id).addEventListener("change",refreshWsBlock); });
+  ["wsModalita","wsSede","wsDocente","wsTema","wsNote","wsOre"].forEach(id=>{ $(id).addEventListener("input",refreshWsBlock); $(id).addEventListener("change",refreshWsBlock); });
+  msInit("wsCorso",refreshWsBlock);   // corso a scelta multipla
   document.getElementById("aProv").addEventListener("input",()=>{ document.getElementById("aProv").value=document.getElementById("aProv").value.toUpperCase(); touch('prov'); proposeFromProvince(); updateProvHint(); });
   document.getElementById("aProv").addEventListener("change",()=>{ touch('prov'); proposeFromProvince(); updateProvHint(); });
   document.getElementById("aRegione").addEventListener("input",()=>touch('regione'));
